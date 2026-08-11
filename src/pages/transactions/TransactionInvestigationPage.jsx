@@ -92,7 +92,7 @@ export function TransactionInvestigationPage() {
       setIsEdited(false);
       setIsAiGenerated(true);
     } catch (err) {
-      setAiError('Failed to generate AI investigation note. Please retry.');
+      setAiError(err.message || 'Failed to generate AI investigation note. Please retry.');
     } finally {
       setIsAiLoading(false);
     }
