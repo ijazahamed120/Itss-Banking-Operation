@@ -1,4 +1,5 @@
 import React from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { Shield, Building2 } from 'lucide-react';
 import { NAVIGATION_ITEMS } from '../../config/navigation.js';
 import { BRAND_CONFIG } from '../../utils/constants.js';
@@ -9,6 +10,16 @@ export function Sidebar({
   userRole = 'COMPLIANCE_OFFICER',
   onSelectNav,
 }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const handleNavClick = (item) => {
+    if (onSelectNav) onSelectNav(item.id);
+    if (item.path) {
+      navigate(item.path);
+    }
+  };
+
   return (
     <aside className="w-64 bg-[#1E3A5F] text-white flex flex-col h-screen sticky top-0 z-40 shrink-0 select-none shadow-md">
       {/* Brand Header */}
@@ -34,15 +45,15 @@ export function Sidebar({
         {NAVIGATION_ITEMS.map((item) => {
           const Icon = item.icon;
           const isAllowed = item.roles.includes(userRole);
-          const isActive = activeId === item.id;
+          const isActive = location.pathname.startsWith(item.path) || activeId === item.id;
 
           return (
             <button
               key={item.id}
-              onClick={() => isAllowed && onSelectNav && onSelectNav(item.id)}
+              onClick={() => isAllowed && handleNavClick(item)}
               disabled={!isAllowed}
               className={cn(
-                'w-full flex items-center justify-between px-3 py-2.5 rounded-md text-xs font-medium transition-all text-left',
+                'w-full flex items-center justify-between px-3 py-2.5 rounded-md text-xs font-medium transition-all text-left cursor-pointer',
                 isActive
                   ? 'bg-[#0F766E] text-white font-semibold shadow-xs'
                   : isAllowed

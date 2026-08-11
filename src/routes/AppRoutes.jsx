@@ -3,6 +3,8 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import { LoginPage } from '../pages/auth/LoginPage.jsx';
 import { ProtectedRoute } from './ProtectedRoute.jsx';
 import { ProtectedTestPage } from '../pages/dashboard/ProtectedTestPage.jsx';
+import { TransactionListPage } from '../pages/transactions/TransactionListPage.jsx';
+import { TransactionInvestigationPage } from '../pages/transactions/TransactionInvestigationPage.jsx';
 import { ComponentShowcase } from '../pages/ComponentShowcase.jsx';
 import { Unauthorized } from '../pages/errors/Unauthorized.jsx';
 import { NotFound } from '../pages/errors/NotFound.jsx';
@@ -19,6 +21,24 @@ export function AppRoutes() {
         element={
           <ProtectedRoute>
             <ProtectedTestPage />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* E1 — Suspicious Transfer Explainer Routes */}
+      <Route
+        path="/transactions"
+        element={
+          <ProtectedRoute>
+            <TransactionListPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/transactions/:id"
+        element={
+          <ProtectedRoute>
+            <TransactionInvestigationPage />
           </ProtectedRoute>
         }
       />

@@ -1,14 +1,16 @@
 import React from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth.js';
 import { ROLE_CONFIG } from '../../config/roles.js';
 import { Button } from '../../components/ui/Button.jsx';
-import { Card, CardHeader, CardTitle, CardContent, CardFooter } from '../../components/ui/Card.jsx';
+import { Card } from '../../components/ui/Card.jsx';
 import { Badge } from '../../components/ui/Badge.jsx';
-import { CheckCircle2, Shield, User, Mail, LogOut, Info, Lock } from 'lucide-react';
+import { CheckCircle2, Shield, User, Mail, LogOut, Info, Lock, ArrowRight, ShieldAlert } from 'lucide-react';
 import { ROLE_PERMISSIONS } from '../../config/permissions.js';
 
 export function ProtectedTestPage() {
   const { user, logout } = useAuth();
+  const navigate = useNavigate();
 
   if (!user) return null;
 
@@ -25,11 +27,11 @@ export function ProtectedTestPage() {
           </div>
           <div>
             <span className="text-[10px] font-mono uppercase font-bold text-teal-300 bg-teal-900/50 px-2 py-0.5 rounded border border-teal-700">
-              Stage 2 Verified
+              Stage 3 Active
             </span>
             <h2 className="text-xl font-bold tracking-tight mt-1">Authenticated Successfully</h2>
             <p className="text-xs text-slate-300 mt-1">
-              You are logged in to the ITSS Banking Operations Console under role-based access control.
+              Logged in to ITSS Banking Operations Console under role-based access control.
             </p>
           </div>
         </div>
@@ -44,6 +46,34 @@ export function ProtectedTestPage() {
           Sign Out
         </Button>
       </div>
+
+      {/* Stage 3 Workflow Quick Access Banner */}
+      <Card className="p-5 bg-gradient-to-r from-[#1E3A5F]/5 to-[#0F766E]/5 border-2 border-[#1E3A5F]/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div className="flex items-start gap-3">
+          <div className="p-2.5 bg-[#1E3A5F] rounded-lg text-white mt-0.5">
+            <ShieldAlert className="w-5 h-5 text-[#0F766E]" />
+          </div>
+          <div>
+            <span className="text-[10px] font-bold uppercase text-[#0F766E] bg-teal-50 px-2 py-0.5 rounded border border-teal-200">
+              E1 Feature Workflow Active
+            </span>
+            <h3 className="text-sm font-bold text-[#111827] mt-1">
+              E1 — Suspicious Transfer Explainer
+            </h3>
+            <p className="text-xs text-[#6B7280]">
+              Operational compliance ledger populated from official transactions.csv, customers.csv, and accounts.csv datasets.
+            </p>
+          </div>
+        </div>
+
+        <Button
+          variant="primary"
+          onClick={() => navigate('/transactions')}
+          className="shrink-0 text-xs shadow-xs"
+        >
+          Open E1 Transactions Ledger <ArrowRight className="w-3.5 h-3.5 ml-1.5" />
+        </Button>
+      </Card>
 
       {/* Authenticated User Details Card */}
       <Card className="p-6 space-y-6">
@@ -106,17 +136,6 @@ export function ProtectedTestPage() {
                 {perm}
               </span>
             ))}
-          </div>
-        </div>
-
-        {/* Stage 2 Development Notice */}
-        <div className="p-4 bg-teal-50/70 border border-teal-200 rounded-lg flex items-start gap-3 text-xs text-teal-900">
-          <Info className="w-5 h-5 text-[#0F766E] shrink-0 mt-0.5" />
-          <div className="space-y-1">
-            <p className="font-bold">Stage 2 Testing Page Note</p>
-            <p className="text-[11px] text-teal-800 leading-relaxed">
-              This temporary protected page confirms authentication context, role-based access control, session persistence, and logout flow. In Stage 3, this page will be replaced by the full Banking Operations Dashboard.
-            </p>
           </div>
         </div>
 
