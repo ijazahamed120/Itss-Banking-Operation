@@ -5,6 +5,8 @@ import { ProtectedRoute } from './ProtectedRoute.jsx';
 import { ProtectedTestPage } from '../pages/dashboard/ProtectedTestPage.jsx';
 import { TransactionListPage } from '../pages/transactions/TransactionListPage.jsx';
 import { TransactionInvestigationPage } from '../pages/transactions/TransactionInvestigationPage.jsx';
+import { CustomerListPage } from '../pages/customers/CustomerListPage.jsx';
+import { CustomerDetailPage } from '../pages/customers/CustomerDetailPage.jsx';
 import { ComponentShowcase } from '../pages/ComponentShowcase.jsx';
 import { Unauthorized } from '../pages/errors/Unauthorized.jsx';
 import { NotFound } from '../pages/errors/NotFound.jsx';
@@ -15,7 +17,7 @@ export function AppRoutes() {
       {/* Public Auth Route */}
       <Route path="/login" element={<LoginPage />} />
 
-      {/* Stage 2 Protected Default Entry: Temporary Protected Test Page */}
+      {/* Default Executive Portal Entry */}
       <Route
         path="/"
         element={
@@ -39,6 +41,24 @@ export function AppRoutes() {
         element={
           <ProtectedRoute>
             <TransactionInvestigationPage />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* E2 — KYC Profile Summarizer Routes */}
+      <Route
+        path="/customers"
+        element={
+          <ProtectedRoute>
+            <CustomerListPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/customers/:id"
+        element={
+          <ProtectedRoute>
+            <CustomerDetailPage />
           </ProtectedRoute>
         }
       />

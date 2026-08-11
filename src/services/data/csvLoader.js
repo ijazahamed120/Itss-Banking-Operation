@@ -147,3 +147,41 @@ export function filterTransactions({
 
   return result;
 }
+
+/**
+ * Filter customers based on KYC status, employment type, or search query
+ * @param {object} params
+ * @param {string} [params.kycStatus] - 'ALL' | 'COMPLETE' | 'EXPIRED' | 'PENDING'
+ * @param {string} [params.employmentType] - 'ALL' | 'SALARIED' | 'BUSINESS' | 'SELF_EMP'
+ * @param {string} [params.searchQuery] - Search text (matches customer_id, name_1, mnemonic, town_country)
+ * @returns {Array<object>}
+ */
+export function filterCustomers({
+  kycStatus = 'ALL',
+  employmentType = 'ALL',
+  searchQuery = '',
+} = {}) {
+  let result = CUSTOMERS_DATA;
+
+  if (kycStatus && kycStatus !== 'ALL') {
+    result = result.filter((c) => c.kyc_status === kycStatus);
+  }
+
+  if (employmentType && employmentType !== 'ALL') {
+    result = result.filter((c) => c.employment_type === employmentType);
+  }
+
+  if (searchQuery && searchQuery.trim()) {
+    const q = searchQuery.trim().toLowerCase();
+    result = result.filter((c) => {
+      return (
+        String(c.customer_id).toLowerCase().includes(q) ||
+        String(c.name_1 || '').toLowerCase().includes(q) ||
+        String(c.mnemonic || '').toLowerCase().includes(q) ||
+        String(c.town_country || '').toLowerCase().includes(q)
+      );
+    });
+  }
+
+  return result;
+}

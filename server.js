@@ -335,6 +335,238 @@ Generate a structured investigation note with these exact numbered sections:
         res.end(JSON.stringify({ error: 'SERVER_ERROR', message: err.message }));
       }
     });
+  } else if (req.method === 'POST' && req.url === '/api/ai/kyc-summary') {
+    let body = '';
+    req.on('data', (chunk) => {
+      body += chunk;
+    });
+
+    req.on('end', async () => {
+      try {
+        const payload = JSON.parse(body || '{}');
+        const { customerId } = payload;
+
+        if (!customerId) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'customerId parameter is required' }));
+          return;
+        }
+
+        const geminiApiKey = process.env.GEMINI_API_KEY ? process.env.GEMINI_API_KEY.trim() : '';
+        const anthropicApiKey = process.env.ANTHROPIC_API_KEY ? process.env.ANTHROPIC_API_KEY.trim() : '';
+
+        if (!geminiApiKey && !anthropicApiKey) {
+          res.writeHead(503, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              error: 'MISSING_API_KEY',
+              message: 'AI integration code is ready, but no LLM API key (GEMINI_API_KEY or ANTHROPIC_API_KEY) is configured.',
+              details: 'Please set GEMINI_API_KEY or ANTHROPIC_API_KEY in backend environment or .env file.',
+              isRealAi: false,
+            })
+          );
+          return;
+        }
+
+        const cust = customers.find((c) => String(c.customer_id) === String(customerId).trim());
+        if (!cust) {
+          res.writeHead(404, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: `Customer ${customerId} not found` }));
+          return;
+        }
+
+        const custAccounts = accounts.filter((a) => String(a.customer_id) === String(customerId).trim());
+
+        const incomeStr = cust.monthly_income
+          ? `₹${parseFloat(cust.monthly_income).toLocaleString('en-IN')}`
+          : 'Not available in supplied data';
+
+        const accountsSummary = custAccounts.length > 0
+          ? custAccounts.map((a, idx) => `${idx + 1}. Account ID: ${a.account_id} | Title: ${a.account_title} | Product: ${a.product} | Currency: ${a.currency} | Working Balance: ₹${parseFloat(a.working_balance || 0).toLocaleString('en-IN')} | Posting Restriction: ${a.posting_restrict || 'None'} | Opening Date: ${a.opening_date}`).join('\n')
+          : 'No associated accounts found in supplied dataset.';
+
+        const factualContext = `FACTUAL CUSTOMER & KYC CONTEXT:
+Customer ID: ${cust.customer_id}
+Customer Name: ${cust.name_1}
+Short Name: ${cust.short_name}
+Mnemonic: ${cust.mnemonic}
+Street Address: ${cust.street}
+Town/Country: ${cust.town_country}
+Nationality: ${cust.nationality}
+Residence Country: ${cust.residence}
+Sector Code: ${cust.sector}
+Account Officer ID: ${cust.account_officer}
+Date of Birth: ${cust.date_of_birth}
+Customer Status Code: ${cust.customer_status}
+KYC Verification Status: ${cust.kyc_status}
+Employment Type: ${cust.employment_type}
+Monthly Income: ${incomeStr}
+
+ASSOCIATED ACCOUNTS (${custAccounts.length} Account(s)):
+${accountsSummary}
+
+UNAVAILABLE / ABSENT DATA IN SUPPLIED DATASET:
+- Specific identity document numbers (Aadhaar, PAN, Passport, Voter ID): Not available in supplied data.
+- Document verification scan copies or verification dates: Not available in supplied data.
+- Politically Exposed Person (PEP) or Sanctions screening results: Not available in supplied data.
+- Credit risk score or internal rating numbers: Not available in supplied data.`;
+
+        const systemPrompt = `You are a KYC profile summarization assistant for an internal banking operations and compliance platform.
+
+STRICT GROUNDING & COMPLIANCE RULES:
+1. Use ONLY the factual customer and account evidence provided in the user context data.
+2. Do NOT invent facts, documents, or verification results.
+3. Do NOT claim that specific identity documents (such as Aadhaar, PAN, Passport, or address proof) were verified unless explicitly stated in the supplied data.
+4. If required information is unavailable in the supplied data, explicitly state: 'Not available in supplied data.'
+5. Do NOT calculate or infer customer age from Date of Birth. Use the Date of Birth field as-is (e.g. '1983-04-08'). Do not introduce unnecessary derived personal attributes.
+6. Clearly distinguish raw observed CSV data (e.g., kyc_status, monthly_income, posting_restrict) from any derived analytical observations.
+7. Format ALL monetary amounts strictly in Indian Rupees (₹). Never use '$' or USD formatting.
+8. Do not make the final KYC approval or rejection decision. The final decision belongs strictly to the human compliance officer.
+
+Generate a structured KYC summary with these exact numbered sections:
+1. KYC Summary
+2. Customer Profile
+3. KYC Status
+4. Account Context
+5. Available Information
+6. Information Not Available in Supplied Data
+7. Recommended Manual Review Checks
+8. Important Limitations`;
+
+        // PRIORITIZE GEMINI IF CONFIGURED
+        if (geminiApiKey) {
+          const geminiModel = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+          const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${geminiApiKey}`;
+
+          const geminiRes = await fetch(geminiUrl, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              systemInstruction: {
+                parts: [{ text: systemPrompt }],
+              },
+              contents: [
+                {
+                  parts: [{ text: factualContext }],
+                },
+              ],
+              generationConfig: {
+                temperature: 0.7,
+                maxOutputTokens: 1200,
+              },
+            }),
+          });
+
+          if (!geminiRes.ok) {
+            const errBody = await geminiRes.text();
+            console.error('[Backend API] Gemini API Error:', geminiRes.status, errBody);
+            res.writeHead(geminiRes.status, { 'Content-Type': 'application/json' });
+            
+            const errorMessage = geminiRes.status === 429
+              ? 'AI generation is temporarily unavailable because the Gemini API rate limit or quota has been reached. Please try again later.'
+              : `Gemini API returned error status ${geminiRes.status}`;
+
+            res.end(
+              JSON.stringify({
+                error: 'GEMINI_API_ERROR',
+                statusCode: geminiRes.status,
+                message: errorMessage,
+                details: errBody,
+              })
+            );
+            return;
+          }
+
+          const geminiData = await geminiRes.json();
+          let generatedText = '';
+          try {
+            generatedText = geminiData.candidates[0].content.parts[0].text;
+          } catch (e) {
+            generatedText = 'No response content returned by Gemini model.';
+          }
+
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              content: generatedText,
+              generatedAt: new Date().toISOString(),
+              disclaimer: 'AI-Assisted Analysis · Review Required Before Action',
+              sourceDataVersion: 'v1.0.0-customers.csv',
+              isRealAi: true,
+              modelUsed: geminiModel,
+              provider: 'Google Gemini',
+            })
+          );
+          return;
+        }
+
+        // FALLBACK TO ANTHROPIC IF CONFIGURED
+        if (anthropicApiKey) {
+          const modelName = process.env.ANTHROPIC_MODEL || 'claude-3-7-sonnet-20250219';
+
+          const anthropicRes = await fetch('https://api.anthropic.com/v1/messages', {
+            method: 'POST',
+            headers: {
+              'x-api-key': anthropicApiKey,
+              'anthropic-version': '2023-06-01',
+              'content-type': 'application/json',
+            },
+            body: JSON.stringify({
+              model: modelName,
+              max_tokens: 1200,
+              temperature: 0.7,
+              system: systemPrompt,
+              messages: [
+                {
+                  role: 'user',
+                  content: factualContext,
+                },
+              ],
+            }),
+          });
+
+          if (!anthropicRes.ok) {
+            const errBody = await anthropicRes.text();
+            console.error('[Backend API] Anthropic API Error:', anthropicRes.status, errBody);
+            res.writeHead(anthropicRes.status, { 'Content-Type': 'application/json' });
+            res.end(
+              JSON.stringify({
+                error: 'ANTHROPIC_API_ERROR',
+                message: `Anthropic API returned error status ${anthropicRes.status}`,
+                details: errBody,
+              })
+            );
+            return;
+          }
+
+          const anthropicData = await anthropicRes.json();
+          const generatedText =
+            anthropicData.content && anthropicData.content[0] && anthropicData.content[0].text
+              ? anthropicData.content[0].text
+              : 'No response content returned by Claude.';
+
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              content: generatedText,
+              generatedAt: new Date().toISOString(),
+              disclaimer: 'AI-Assisted Analysis · Review Required Before Action',
+              sourceDataVersion: 'v1.0.0-customers.csv',
+              isRealAi: true,
+              modelUsed: modelName,
+              provider: 'Anthropic Claude',
+            })
+          );
+          return;
+        }
+      } catch (err) {
+        console.error('[Backend API] Server exception:', err);
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'SERVER_ERROR', message: err.message }));
+      }
+    });
   } else {
     res.writeHead(404, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ error: 'Route not found' }));
