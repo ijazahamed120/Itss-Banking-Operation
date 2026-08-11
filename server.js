@@ -11,7 +11,7 @@ function loadEnvFile() {
     const envContent = fs.readFileSync(envPath, 'utf-8');
     envContent.split('\n').forEach((line) => {
       const trimmed = line.trim();
-      if (trimmed && !trimmed.startswith && !trimmed.startsWith('#')) {
+      if (trimmed && !trimmed.startsWith('#')) {
         const eqIdx = trimmed.indexOf('=');
         if (eqIdx > 0) {
           const key = trimmed.substring(0, eqIdx).trim();
@@ -52,6 +52,7 @@ const customers = parseCSVFile('customers.csv');
 const accounts = parseCSVFile('accounts.csv');
 
 console.log(`[Backend API] Loaded ${transactions.length} transactions, ${customers.length} customers, ${accounts.length} accounts.`);
+console.log(`[Backend API] GEMINI_API_KEY status: ${process.env.GEMINI_API_KEY ? 'CONFIGURED' : 'NOT CONFIGURED'}`);
 console.log(`[Backend API] ANTHROPIC_API_KEY status: ${process.env.ANTHROPIC_API_KEY ? 'CONFIGURED' : 'NOT CONFIGURED'}`);
 
 const server = http.createServer(async (req, res) => {
@@ -83,16 +84,17 @@ const server = http.createServer(async (req, res) => {
           return;
         }
 
-        const apiKey = process.env.ANTHROPIC_API_KEY ? process.env.ANTHROPIC_API_KEY.trim() : '';
+        const geminiApiKey = process.env.GEMINI_API_KEY ? process.env.GEMINI_API_KEY.trim() : '';
+        const anthropicApiKey = process.env.ANTHROPIC_API_KEY ? process.env.ANTHROPIC_API_KEY.trim() : '';
 
-        // STRICT SECURITY & CHECK FOR API KEY
-        if (!apiKey) {
+        // STRICT SECURITY & CHECK FOR API KEYS
+        if (!geminiApiKey && !anthropicApiKey) {
           res.writeHead(503, { 'Content-Type': 'application/json' });
           res.end(
             JSON.stringify({
               error: 'MISSING_API_KEY',
-              message: 'Anthropic integration code is ready, but ANTHROPIC_API_KEY is not configured.',
-              details: 'Please set ANTHROPIC_API_KEY in backend environment or .env file.',
+              message: 'AI integration code is ready, but no LLM API key (GEMINI_API_KEY or ANTHROPIC_API_KEY) is configured.',
+              details: 'Please set GEMINI_API_KEY or ANTHROPIC_API_KEY in backend environment or .env file.',
               isRealAi: false,
             })
           );
@@ -142,7 +144,7 @@ const server = http.createServer(async (req, res) => {
           derivedIndicators.push({ label: 'Account Posting Restriction', detail: 'Posting restrict flag set to KYC on account' });
         }
 
-        // Construct Factual Evidence Context for Claude
+        // Construct Factual Evidence Context
         const factualContext = `FACTUAL EVIDENCE CONTEXT:
 Transaction ID: ${txn.txn_id}
 Transaction Date: ${txn.txn_date}
@@ -196,61 +198,128 @@ Generate a structured investigation note with the following exact sections:
 5. Recommended Checks
 6. Important Limitations`;
 
-        const modelName = process.env.ANTHROPIC_MODEL || 'claude-3-7-sonnet-20250219';
+        // PRIORITIZE GEMINI IF CONFIGURED
+        if (geminiApiKey) {
+          const geminiModel = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+          const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${geminiApiKey}`;
 
-        // Direct HTTPS call to Anthropic Messages API
-        const anthropicRes = await fetch('https://api.anthropic.com/v1/messages', {
-          method: 'POST',
-          headers: {
-            'x-api-key': apiKey,
-            'anthropic-version': '2023-06-01',
-            'content-type': 'application/json',
-          },
-          body: JSON.stringify({
-            model: modelName,
-            max_tokens: 1200,
-            temperature: 0.7,
-            system: systemPrompt,
-            messages: [
-              {
-                role: 'user',
-                content: factualContext,
+          const geminiRes = await fetch(geminiUrl, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              systemInstruction: {
+                parts: [{ text: systemPrompt }],
               },
-            ],
-          }),
-        });
+              contents: [
+                {
+                  parts: [{ text: factualContext }],
+                },
+              ],
+              generationConfig: {
+                temperature: 0.7,
+                maxOutputTokens: 1200,
+              },
+            }),
+          });
 
-        if (!anthropicRes.ok) {
-          const errBody = await anthropicRes.text();
-          console.error('[Backend API] Anthropic API Error:', anthropicRes.status, errBody);
-          res.writeHead(anthropicRes.status, { 'Content-Type': 'application/json' });
+          if (!geminiRes.ok) {
+            const errBody = await geminiRes.text();
+            console.error('[Backend API] Gemini API Error:', geminiRes.status, errBody);
+            res.writeHead(geminiRes.status, { 'Content-Type': 'application/json' });
+            res.end(
+              JSON.stringify({
+                error: 'GEMINI_API_ERROR',
+                message: `Gemini API returned error status ${geminiRes.status}`,
+                details: errBody,
+              })
+            );
+            return;
+          }
+
+          const geminiData = await geminiRes.json();
+          let generatedText = '';
+          try {
+            generatedText = geminiData.candidates[0].content.parts[0].text;
+          } catch (e) {
+            generatedText = 'No response content returned by Gemini model.';
+          }
+
+          res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(
             JSON.stringify({
-              error: 'ANTHROPIC_API_ERROR',
-              message: `Anthropic API returned error status ${anthropicRes.status}`,
-              details: errBody,
+              content: generatedText,
+              generatedAt: new Date().toISOString(),
+              disclaimer: 'AI-Assisted Analysis · Review Required Before Action',
+              sourceDataVersion: 'v1.0.0-transactions.csv',
+              isRealAi: true,
+              modelUsed: geminiModel,
+              provider: 'Google Gemini',
             })
           );
           return;
         }
 
-        const anthropicData = await anthropicRes.json();
-        const generatedText =
-          anthropicData.content && anthropicData.content[0] && anthropicData.content[0].text
-            ? anthropicData.content[0].text
-            : 'No response content returned by Claude.';
+        // FALLBACK TO ANTHROPIC IF GEMINI NOT CONFIGURED
+        if (anthropicApiKey) {
+          const modelName = process.env.ANTHROPIC_MODEL || 'claude-3-7-sonnet-20250219';
 
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify({
-            content: generatedText,
-            generatedAt: new Date().toISOString(),
-            disclaimer: 'AI-Assisted Analysis · Review Required Before Action',
-            sourceDataVersion: 'v1.0.0-transactions.csv',
-            isRealAi: true,
-            modelUsed: modelName,
-          })
-        );
+          const anthropicRes = await fetch('https://api.anthropic.com/v1/messages', {
+            method: 'POST',
+            headers: {
+              'x-api-key': anthropicApiKey,
+              'anthropic-version': '2023-06-01',
+              'content-type': 'application/json',
+            },
+            body: JSON.stringify({
+              model: modelName,
+              max_tokens: 1200,
+              temperature: 0.7,
+              system: systemPrompt,
+              messages: [
+                {
+                  role: 'user',
+                  content: factualContext,
+                },
+              ],
+            }),
+          });
+
+          if (!anthropicRes.ok) {
+            const errBody = await anthropicRes.text();
+            console.error('[Backend API] Anthropic API Error:', anthropicRes.status, errBody);
+            res.writeHead(anthropicRes.status, { 'Content-Type': 'application/json' });
+            res.end(
+              JSON.stringify({
+                error: 'ANTHROPIC_API_ERROR',
+                message: `Anthropic API returned error status ${anthropicRes.status}`,
+                details: errBody,
+              })
+            );
+            return;
+          }
+
+          const anthropicData = await anthropicRes.json();
+          const generatedText =
+            anthropicData.content && anthropicData.content[0] && anthropicData.content[0].text
+              ? anthropicData.content[0].text
+              : 'No response content returned by Claude.';
+
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              content: generatedText,
+              generatedAt: new Date().toISOString(),
+              disclaimer: 'AI-Assisted Analysis · Review Required Before Action',
+              sourceDataVersion: 'v1.0.0-transactions.csv',
+              isRealAi: true,
+              modelUsed: modelName,
+              provider: 'Anthropic Claude',
+            })
+          );
+          return;
+        }
       } catch (err) {
         console.error('[Backend API] Server exception:', err);
         res.writeHead(500, { 'Content-Type': 'application/json' });
