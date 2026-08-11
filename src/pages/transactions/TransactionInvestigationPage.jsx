@@ -28,7 +28,6 @@ import { useToast } from '../../hooks/useToast.js';
 import { hasPermission, PERMISSIONS } from '../../config/permissions.js';
 import { formatCurrency } from '../../utils/formatCurrency.js';
 
-import { PageHeader } from '../../components/layout/PageHeader.jsx';
 import { Card } from '../../components/ui/Card.jsx';
 import { Button } from '../../components/ui/Button.jsx';
 import { Badge } from '../../components/ui/Badge.jsx';
@@ -57,7 +56,6 @@ export function TransactionInvestigationPage() {
   const [isEdited, setIsEdited] = useState(false);
   const [isAiLoading, setIsAiLoading] = useState(false);
   const [aiError, setAiError] = useState(null);
-  const [isAiGenerated, setIsAiGenerated] = useState(false);
   const [isRegenerateConfirmOpen, setIsRegenerateConfirmOpen] = useState(false);
 
   // Case Status state
@@ -86,7 +84,6 @@ export function TransactionInvestigationPage() {
       setAiNote(res.content);
       setInitialGeneratedNote(res.content);
       setIsEdited(false);
-      setIsAiGenerated(true);
     } catch (err) {
       setAiError(err.message || 'Failed to generate AI investigation note. Please retry.');
     } finally {
@@ -143,7 +140,7 @@ export function TransactionInvestigationPage() {
     return (
       <div className="space-y-6">
         <Button variant="secondary" size="sm" onClick={() => navigate('/transactions')}>
-          <ArrowLeft className="w-3.5 h-3.5 mr-1" /> Back to Transactions
+          <ArrowLeft className="w-3.5 h-3.5 mr-1" /> Back to Operations
         </Button>
         <Card className="p-12 text-center space-y-4">
           <AlertTriangle className="w-12 h-12 text-amber-500 mx-auto" />
@@ -160,37 +157,67 @@ export function TransactionInvestigationPage() {
   const formattedAmount = formatCurrency(Math.abs(transaction.amount));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8 pb-8">
       {/* Top Breadcrumb Navigation */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2 text-xs text-[#64748B]">
-          <Link to="/transactions" className="hover:text-[#0B192C] hover:underline font-medium">
-            Transactions
+          <Link to="/transactions" className="hover:text-[#0B192C] hover:underline font-semibold">
+            Operations
           </Link>
           <ChevronRight className="w-3.5 h-3.5" />
           <span className="font-mono font-bold text-[#0F172A]">{transaction.txn_id}</span>
         </div>
 
         <Button variant="secondary" size="sm" onClick={() => navigate('/transactions')} className="text-xs font-bold">
-          <ArrowLeft className="w-3.5 h-3.5 mr-1.5" /> Back to Ledger
+          <ArrowLeft className="w-3.5 h-3.5 mr-1.5" /> Back to Operations Ledger
         </Button>
       </div>
 
-      {/* Page Header */}
-      <PageHeader
-        title={`Investigation Workstation: ${transaction.txn_id}`}
-        subtitle={`Factual ledger evidence and AI-assisted investigation note for transfer ${transaction.txn_id}.`}
-        badge={
-          transaction.is_suspicious === 'Y' ? (
-            <Badge variant="danger">FLAGGED SUSPICIOUS (Y)</Badge>
-          ) : (
-            <Badge variant="teal">NORMAL (N)</Badge>
-          )
-        }
-      />
+      {/* Institutional Investigation Header */}
+      <div className="bg-white border border-[#E2E8F0] rounded-2xl p-6 sm:p-8 corporate-card-shadow space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E2E8F0] pb-4">
+          <div className="space-y-1">
+            <span className="text-[10px] font-mono uppercase font-bold text-[#64748B]">INVESTIGATION WORKSTATION</span>
+            <div className="flex items-center gap-3">
+              <h1 className="text-3xl font-extrabold text-[#0B192C] font-mono tracking-tight">{transaction.txn_id}</h1>
+              {transaction.is_suspicious === 'Y' ? (
+                <Badge variant="danger" className="text-xs px-3 py-1 font-bold">FLAGGED SUSPICIOUS (Y)</Badge>
+              ) : (
+                <Badge variant="teal" className="text-xs px-3 py-1 font-bold">NORMAL (N)</Badge>
+              )}
+            </div>
+          </div>
 
-      {/* Executive Two-Column Workstation Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="text-right">
+            <span className="text-[10px] font-bold text-[#64748B] uppercase block">Transfer Value</span>
+            <p className={`text-2xl sm:text-3xl font-extrabold font-mono ${isDebit ? 'text-[#0F172A]' : 'text-emerald-700'}`}>
+              {isDebit ? '-' : '+'}{formattedAmount}
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
+          <div>
+            <span className="text-[10px] font-bold text-[#64748B] uppercase">Counterparty</span>
+            <p className="font-bold text-[#0F172A] mt-0.5 truncate">{transaction.counterparty || 'N/A'}</p>
+          </div>
+          <div>
+            <span className="text-[10px] font-bold text-[#64748B] uppercase">Channel Rail</span>
+            <p className="font-mono font-bold text-[#0B192C] mt-0.5">{transaction.channel}</p>
+          </div>
+          <div>
+            <span className="text-[10px] font-bold text-[#64748B] uppercase">Customer ID</span>
+            <p className="font-mono font-bold text-[#0F172A] mt-0.5">{transaction.customer_id}</p>
+          </div>
+          <div>
+            <span className="text-[10px] font-bold text-[#64748B] uppercase">Account ID</span>
+            <p className="font-mono font-bold text-[#0F172A] mt-0.5">{transaction.account_id}</p>
+          </div>
+        </div>
+      </div>
+
+      {/* Institutional Two-Column Workstation Layout */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         {/* LEFT COLUMN (60%): FACTUAL EVIDENCE */}
         <div className="lg:col-span-7 space-y-6">
           {/* Transaction Evidence Card */}
@@ -199,7 +226,7 @@ export function TransactionInvestigationPage() {
               <div className="flex items-center gap-2">
                 <CreditCard className="w-4 h-4 text-[#0B192C]" />
                 <h3 className="text-xs font-bold text-[#0B192C] uppercase tracking-wider">
-                  1. Transaction Evidence
+                  Transaction Evidence
                 </h3>
               </div>
               <span className="text-[11px] font-mono font-bold text-[#64748B]">TXN ID: {transaction.txn_id}</span>
@@ -260,7 +287,7 @@ export function TransactionInvestigationPage() {
               <div className="flex items-center gap-2">
                 <User className="w-4 h-4 text-[#0B192C]" />
                 <h3 className="text-xs font-bold text-[#0B192C] uppercase tracking-wider">
-                  2. Customer Profile Context
+                  Customer Context
                 </h3>
               </div>
               <span className="text-[11px] font-mono font-bold text-[#64748B]">CUST ID: {transaction.customer_id}</span>
@@ -314,7 +341,7 @@ export function TransactionInvestigationPage() {
               <div className="flex items-center gap-2">
                 <Building2 className="w-4 h-4 text-[#0B192C]" />
                 <h3 className="text-xs font-bold text-[#0B192C] uppercase tracking-wider">
-                  3. Account Context
+                  Account Context
                 </h3>
               </div>
               <span className="text-[11px] font-mono font-bold text-[#64748B]">ACC ID: {transaction.account_id}</span>
@@ -351,12 +378,12 @@ export function TransactionInvestigationPage() {
             )}
           </Card>
 
-          {/* Historical Transactions Context */}
+          {/* Historical Transactions Ledger Context */}
           <Card className="p-6 space-y-4">
             <h3 className="text-xs font-bold text-[#0B192C] uppercase tracking-wider border-b border-[#E2E8F0] pb-3">
-              4. Customer Ledger History ({customerHistory.length} Total Txns)
+              Customer Ledger History ({customerHistory.length} Total Txns)
             </h3>
-            <div className="max-h-52 overflow-y-auto divide-y divide-[#E2E8F0] text-xs">
+            <div className="max-h-56 overflow-y-auto divide-y divide-[#E2E8F0] text-xs">
               {customerHistory.map((h) => (
                 <div
                   key={h.txn_id}
@@ -382,7 +409,7 @@ export function TransactionInvestigationPage() {
           </Card>
         </div>
 
-        {/* RIGHT COLUMN (40% STICKY): INVESTIGATION ANALYSIS & AI */}
+        {/* RIGHT COLUMN (40%): RISK INDICATORS, RECOMMENDED CHECKS, AI NOTE & OFFICER ACTIONS */}
         <div className="lg:col-span-5 space-y-6">
           {/* Ground-Truth & Derived Risk Indicators */}
           <Card className="p-6 space-y-4 border-t-4 border-t-[#0B192C]">
@@ -443,7 +470,6 @@ export function TransactionInvestigationPage() {
               </span>
             </div>
 
-            {/* AI Disclaimer Banner */}
             <div className="p-3 bg-slate-50 border border-[#E2E8F0] rounded-lg text-[11px] text-[#64748B] flex items-start gap-2">
               <Info className="w-4 h-4 text-[#0F766E] shrink-0 mt-0.5" />
               <p className="leading-normal">
@@ -451,7 +477,6 @@ export function TransactionInvestigationPage() {
               </p>
             </div>
 
-            {/* Note Area */}
             {isAiLoading ? (
               <div className="p-8 text-center space-y-3 bg-slate-50 rounded-xl border border-[#E2E8F0]">
                 <div className="w-6 h-6 border-2 border-[#0F766E]/20 border-t-[#0F766E] rounded-full animate-spin mx-auto"></div>
@@ -512,13 +537,13 @@ export function TransactionInvestigationPage() {
               <h3 className="text-xs font-bold text-[#0B192C] uppercase tracking-wider">
                 Officer Compliance Action
               </h3>
-              <span className="text-[10px] font-mono text-[#64748B]">Role: {user?.role}</span>
+              <span className="text-[10px] font-mono text-[#64748B]">Assigned Role: {user?.role}</span>
             </div>
 
             {canAct ? (
               <div className="space-y-3">
                 <p className="text-xs text-[#64748B] leading-normal">
-                  Select an action to execute on this case. All decisions are logged to the compliance audit trail against your employee ID.
+                  Select an action to execute on this case. All decisions are logged to the compliance audit trail against your authenticated employee ID.
                 </p>
 
                 <div className="grid grid-cols-2 gap-2.5">
