@@ -1,7 +1,7 @@
 /**
  * AI Investigation Note Service Client
  * Connects frontend securely to backend endpoint (/api/ai/investigation-note)
- * Uses Anthropic Claude on the backend server.
+ * Uses Google Gemini / Anthropic Claude on the backend server.
  */
 
 const API_ENDPOINT = '/api/ai/investigation-note';
@@ -54,11 +54,15 @@ export async function generateInvestigationNote(txnId) {
     }
 
     if (errorData.error === 'MISSING_API_KEY') {
-      throw new Error('Anthropic integration code is ready, but ANTHROPIC_API_KEY is not configured.');
+      throw new Error(errorData.message || 'AI integration code is ready, but no LLM API key is configured.');
     }
 
-    if (errorData.error === 'ANTHROPIC_API_ERROR') {
-      throw new Error(errorData.details || errorData.message || `Anthropic API error ${response.status}`);
+    if (response.status === 429 || errorData.statusCode === 429) {
+      throw new Error('AI generation is temporarily unavailable because the Gemini API rate limit or quota has been reached. Please try again later.');
+    }
+
+    if (errorData.error === 'GEMINI_API_ERROR' || errorData.error === 'ANTHROPIC_API_ERROR') {
+      throw new Error(errorData.message || errorData.details || `API error ${response.status}`);
     }
 
     throw new Error(errorData.message || errorData.details || `Server returned error ${response.status}`);

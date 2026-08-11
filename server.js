@@ -231,10 +231,16 @@ Generate a structured investigation note with these exact numbered sections:
             const errBody = await geminiRes.text();
             console.error('[Backend API] Gemini API Error:', geminiRes.status, errBody);
             res.writeHead(geminiRes.status, { 'Content-Type': 'application/json' });
+            
+            const errorMessage = geminiRes.status === 429
+              ? 'AI generation is temporarily unavailable because the Gemini API rate limit or quota has been reached. Please try again later.'
+              : `Gemini API returned error status ${geminiRes.status}`;
+
             res.end(
               JSON.stringify({
                 error: 'GEMINI_API_ERROR',
-                message: `Gemini API returned error status ${geminiRes.status}`,
+                statusCode: geminiRes.status,
+                message: errorMessage,
                 details: errBody,
               })
             );
