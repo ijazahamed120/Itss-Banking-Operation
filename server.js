@@ -50,8 +50,9 @@ function parseCSVFile(filename) {
 const transactions = parseCSVFile('transactions.csv');
 const customers = parseCSVFile('customers.csv');
 const accounts = parseCSVFile('accounts.csv');
+const loanApplications = parseCSVFile('loan_applications.csv');
 
-console.log(`[Backend API] Loaded ${transactions.length} transactions, ${customers.length} customers, ${accounts.length} accounts.`);
+console.log(`[Backend API] Loaded ${transactions.length} transactions, ${customers.length} customers, ${accounts.length} accounts, ${loanApplications.length} loan applications.`);
 console.log(`[Backend API] GEMINI_API_KEY status: ${process.env.GEMINI_API_KEY ? 'CONFIGURED' : 'NOT CONFIGURED'}`);
 console.log(`[Backend API] ANTHROPIC_API_KEY status: ${process.env.ANTHROPIC_API_KEY ? 'CONFIGURED' : 'NOT CONFIGURED'}`);
 
@@ -554,6 +555,248 @@ Generate a structured KYC summary with these exact numbered sections:
               generatedAt: new Date().toISOString(),
               disclaimer: 'AI-Assisted Analysis · Review Required Before Action',
               sourceDataVersion: 'v1.0.0-customers.csv',
+              isRealAi: true,
+              modelUsed: modelName,
+              provider: 'Anthropic Claude',
+            })
+          );
+          return;
+        }
+      } catch (err) {
+        console.error('[Backend API] Server exception:', err);
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'SERVER_ERROR', message: err.message }));
+      }
+    });
+  } else if (req.method === 'POST' && req.url === '/api/ai/loan-decision-note') {
+    let body = '';
+    req.on('data', (chunk) => {
+      body += chunk;
+    });
+
+    req.on('end', async () => {
+      try {
+        const payload = JSON.parse(body || '{}');
+        const { applicationId } = payload;
+
+        if (!applicationId) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'applicationId parameter is required' }));
+          return;
+        }
+
+        const geminiApiKey = process.env.GEMINI_API_KEY ? process.env.GEMINI_API_KEY.trim() : '';
+        const anthropicApiKey = process.env.ANTHROPIC_API_KEY ? process.env.ANTHROPIC_API_KEY.trim() : '';
+
+        if (!geminiApiKey && !anthropicApiKey) {
+          res.writeHead(503, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              error: 'MISSING_API_KEY',
+              message: 'AI integration code is ready, but no LLM API key (GEMINI_API_KEY or ANTHROPIC_API_KEY) is configured.',
+              details: 'Please set GEMINI_API_KEY or ANTHROPIC_API_KEY in backend environment or .env file.',
+              isRealAi: false,
+            })
+          );
+          return;
+        }
+
+        const app = loanApplications.find((l) => String(l.application_id).toUpperCase() === String(applicationId).trim().toUpperCase());
+        if (!app) {
+          res.writeHead(404, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: `Loan application ${applicationId} not found` }));
+          return;
+        }
+
+        const cust = customers.find((c) => String(c.customer_id) === String(app.customer_id).trim());
+        const custAccounts = cust ? accounts.filter((a) => String(a.customer_id) === String(cust.customer_id).trim()) : [];
+
+        const reqAmtVal = parseFloat(app.requested_amount || 0);
+        const tenureMonthsVal = parseInt(app.tenure_months || 12, 10);
+        const existingEmiVal = parseFloat(app.existing_emi || 0);
+        const monthlyEstEmi = tenureMonthsVal > 0 ? reqAmtVal / tenureMonthsVal : 0;
+        const totalMonthlyObligation = monthlyEstEmi + existingEmiVal;
+        const custIncomeVal = cust ? parseFloat(cust.monthly_income || 0) : 0;
+        const dtiRatio = custIncomeVal > 0 ? ((totalMonthlyObligation / custIncomeVal) * 100).toFixed(1) : 'N/A';
+
+        const accountsSummary = custAccounts.length > 0
+          ? custAccounts.map((a, idx) => `${idx + 1}. Account ID: ${a.account_id} | Title: ${a.account_title} | Product: ${a.product} | Working Balance: ₹${parseFloat(a.working_balance || 0).toLocaleString('en-IN')} | Posting Restriction: ${a.posting_restrict || 'None'}`).join('\n')
+          : 'No associated accounts found in supplied dataset.';
+
+        const factualContext = `FACTUAL LOAN APPLICATION CONTEXT:
+Application ID: ${app.application_id}
+Customer ID: ${app.customer_id}
+Loan Product: ${app.product}
+Requested Amount: ₹${reqAmtVal.toLocaleString('en-IN')}
+Tenure: ${app.tenure_months} Months
+Existing EMI: ₹${existingEmiVal.toLocaleString('en-IN')}
+Credit Bureau Score: ${app.credit_score}
+Stated Loan Purpose: ${app.purpose}
+Recorded Application Status: ${app.decision_label}
+
+APPLICANT PROFILE (Observed CSV Fields):
+Applicant Name: ${cust ? cust.name_1 : 'Not available in supplied data'}
+Employment Type: ${cust ? cust.employment_type : 'Not available in supplied data'}
+Declared Monthly Income: ${cust ? `₹${custIncomeVal.toLocaleString('en-IN')}` : 'Not available in supplied data'}
+KYC Verification Status: ${cust ? cust.kyc_status : 'Not available in supplied data'}
+Town/Country: ${cust ? cust.town_country : 'Not available in supplied data'}
+
+ASSOCIATED ACCOUNTS (${custAccounts.length} Account(s)):
+${accountsSummary}
+
+DERIVED FINANCIAL INDICATORS (Factual Derivations):
+- Estimated Monthly Principal Allocation: ₹${monthlyEstEmi.toFixed(2)} per month
+- Total Monthly Debt Obligation (Est. Allocation + Existing EMI): ₹${totalMonthlyObligation.toFixed(2)} per month
+- Debt-to-Income Ratio (Total Obligation vs Monthly Income): ${dtiRatio !== 'N/A' ? `${dtiRatio}%` : 'Not available in supplied data'}
+
+UNAVAILABLE / ABSENT DATA IN SUPPLIED DATASET:
+- Collateral or pledged property asset records: Not available in supplied data.
+- Tax returns or bank account statement uploads: Not available in supplied data.
+- Internal risk rating score or probability of default model output: Not available in supplied data.`;
+
+        const systemPrompt = `You are a loan decision note drafting assistant for an internal banking credit and compliance platform.
+
+STRICT GROUNDING & COMPLIANCE RULES:
+1. Use ONLY the factual loan application, applicant profile, and account evidence provided in the user context data.
+2. Do NOT invent facts, missing fields, or credit documents.
+3. Do NOT invent collateral, tax return verification, or risk scores not present in the supplied data.
+4. If required information is unavailable in the supplied data, explicitly state: 'Not available in supplied data.'
+5. Do NOT calculate or infer applicant age from Date of Birth.
+6. Clearly distinguish raw observed CSV data (e.g. credit_score, requested_amount, decision_label) from any derived financial indicators.
+7. Format ALL monetary amounts strictly in Indian Rupees (₹). Never use '$' or USD formatting.
+8. Do NOT make the final lending decision. The final decision belongs strictly to the human lending officer.
+
+Generate a structured Loan Decision Note with these exact numbered sections:
+1. Loan Application Summary
+2. Applicant / Customer Context
+3. Financial / Loan Evidence
+4. Existing Application Status
+5. Relevant Derived Indicators
+6. Decision Considerations
+7. Recommended Manual Checks
+8. Important Limitations`;
+
+        // PRIORITIZE GEMINI IF CONFIGURED
+        if (geminiApiKey) {
+          const geminiModel = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+          const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${geminiApiKey}`;
+
+          const geminiRes = await fetch(geminiUrl, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              systemInstruction: {
+                parts: [{ text: systemPrompt }],
+              },
+              contents: [
+                {
+                  parts: [{ text: factualContext }],
+                },
+              ],
+              generationConfig: {
+                temperature: 0.7,
+                maxOutputTokens: 1200,
+              },
+            }),
+          });
+
+          if (!geminiRes.ok) {
+            const errBody = await geminiRes.text();
+            console.error('[Backend API] Gemini API Error:', geminiRes.status, errBody);
+            res.writeHead(geminiRes.status, { 'Content-Type': 'application/json' });
+            
+            const errorMessage = geminiRes.status === 429
+              ? 'AI generation is temporarily unavailable because the Gemini API rate limit or quota has been reached. Please try again later.'
+              : `Gemini API returned error status ${geminiRes.status}`;
+
+            res.end(
+              JSON.stringify({
+                error: 'GEMINI_API_ERROR',
+                statusCode: geminiRes.status,
+                message: errorMessage,
+                details: errBody,
+              })
+            );
+            return;
+          }
+
+          const geminiData = await geminiRes.json();
+          let generatedText = '';
+          try {
+            generatedText = geminiData.candidates[0].content.parts[0].text;
+          } catch (e) {
+            generatedText = 'No response content returned by Gemini model.';
+          }
+
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              content: generatedText,
+              generatedAt: new Date().toISOString(),
+              disclaimer: 'AI-Assisted Analysis · Review Required Before Action',
+              sourceDataVersion: 'v1.0.0-loan_applications.csv',
+              isRealAi: true,
+              modelUsed: geminiModel,
+              provider: 'Google Gemini',
+            })
+          );
+          return;
+        }
+
+        // FALLBACK TO ANTHROPIC IF CONFIGURED
+        if (anthropicApiKey) {
+          const modelName = process.env.ANTHROPIC_MODEL || 'claude-3-7-sonnet-20250219';
+
+          const anthropicRes = await fetch('https://api.anthropic.com/v1/messages', {
+            method: 'POST',
+            headers: {
+              'x-api-key': anthropicApiKey,
+              'anthropic-version': '2023-06-01',
+              'content-type': 'application/json',
+            },
+            body: JSON.stringify({
+              model: modelName,
+              max_tokens: 1200,
+              temperature: 0.7,
+              system: systemPrompt,
+              messages: [
+                {
+                  role: 'user',
+                  content: factualContext,
+                },
+              ],
+            }),
+          });
+
+          if (!anthropicRes.ok) {
+            const errBody = await anthropicRes.text();
+            console.error('[Backend API] Anthropic API Error:', anthropicRes.status, errBody);
+            res.writeHead(anthropicRes.status, { 'Content-Type': 'application/json' });
+            res.end(
+              JSON.stringify({
+                error: 'ANTHROPIC_API_ERROR',
+                message: `Anthropic API returned error status ${anthropicRes.status}`,
+                details: errBody,
+              })
+            );
+            return;
+          }
+
+          const anthropicData = await anthropicRes.json();
+          const generatedText =
+            anthropicData.content && anthropicData.content[0] && anthropicData.content[0].text
+              ? anthropicData.content[0].text
+              : 'No response content returned by Claude.';
+
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              content: generatedText,
+              generatedAt: new Date().toISOString(),
+              disclaimer: 'AI-Assisted Analysis · Review Required Before Action',
+              sourceDataVersion: 'v1.0.0-loan_applications.csv',
               isRealAi: true,
               modelUsed: modelName,
               provider: 'Anthropic Claude',

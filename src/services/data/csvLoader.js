@@ -1,4 +1,4 @@
-import { TRANSACTIONS_DATA, CUSTOMERS_DATA, ACCOUNTS_DATA } from './datasetStore.js';
+import { TRANSACTIONS_DATA, CUSTOMERS_DATA, ACCOUNTS_DATA, LOAN_APPLICATIONS_DATA } from './datasetStore.js';
 
 /**
  * Data Service Layer for ITSS Company Datasets
@@ -26,6 +26,72 @@ export function getAllCustomers() {
  */
 export function getAllAccounts() {
   return ACCOUNTS_DATA;
+}
+
+/**
+ * Get all loan applications
+ * @returns {Array<object>}
+ */
+export function getAllLoanApplications() {
+  return LOAN_APPLICATIONS_DATA || [];
+}
+
+/**
+ * Find loan application by application_id
+ * @param {string} appId
+ * @returns {object|null}
+ */
+export function getLoanApplicationById(appId) {
+  if (!appId || !LOAN_APPLICATIONS_DATA) return null;
+  const targetId = String(appId).trim().toUpperCase();
+  return LOAN_APPLICATIONS_DATA.find((l) => String(l.application_id).toUpperCase() === targetId) || null;
+}
+
+/**
+ * Filter loan applications based on status, product, purpose, or search query
+ * @param {object} params
+ * @param {string} [params.decisionStatus] - 'ALL' | 'APPROVE' | 'REJECT' | 'REFER'
+ * @param {string} [params.productType] - 'ALL' | 'PERSONAL' | 'BUSINESS' | 'HOME'
+ * @param {string} [params.purposeType] - 'ALL' | specific purpose
+ * @param {string} [params.searchQuery] - Search text (matches application_id, customer_id, customer name)
+ * @returns {Array<object>}
+ */
+export function filterLoanApplications({
+  decisionStatus = 'ALL',
+  productType = 'ALL',
+  purposeType = 'ALL',
+  searchQuery = '',
+} = {}) {
+  let result = LOAN_APPLICATIONS_DATA || [];
+
+  if (decisionStatus && decisionStatus !== 'ALL') {
+    result = result.filter((l) => l.decision_label === decisionStatus);
+  }
+
+  if (productType && productType !== 'ALL') {
+    result = result.filter((l) => l.product === productType);
+  }
+
+  if (purposeType && purposeType !== 'ALL') {
+    result = result.filter((l) => l.purpose === purposeType);
+  }
+
+  if (searchQuery && searchQuery.trim()) {
+    const q = searchQuery.trim().toLowerCase();
+    result = result.filter((l) => {
+      const cust = getCustomerById(l.customer_id);
+      const custName = cust ? cust.name_1.toLowerCase() : '';
+      return (
+        String(l.application_id).toLowerCase().includes(q) ||
+        String(l.customer_id).toLowerCase().includes(q) ||
+        String(l.product || '').toLowerCase().includes(q) ||
+        String(l.purpose || '').toLowerCase().includes(q) ||
+        custName.includes(q)
+      );
+    });
+  }
+
+  return result;
 }
 
 /**

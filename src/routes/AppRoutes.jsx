@@ -7,6 +7,8 @@ import { TransactionListPage } from '../pages/transactions/TransactionListPage.j
 import { TransactionInvestigationPage } from '../pages/transactions/TransactionInvestigationPage.jsx';
 import { CustomerListPage } from '../pages/customers/CustomerListPage.jsx';
 import { CustomerDetailPage } from '../pages/customers/CustomerDetailPage.jsx';
+import { LoanListPage } from '../pages/loans/LoanListPage.jsx';
+import { LoanDetailPage } from '../pages/loans/LoanDetailPage.jsx';
 import { ComponentShowcase } from '../pages/ComponentShowcase.jsx';
 import { Unauthorized } from '../pages/errors/Unauthorized.jsx';
 import { NotFound } from '../pages/errors/NotFound.jsx';
@@ -59,6 +61,24 @@ export function AppRoutes() {
         element={
           <ProtectedRoute>
             <CustomerDetailPage />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* E3 — Loan Decision Note Writer Routes */}
+      <Route
+        path="/loans"
+        element={
+          <ProtectedRoute>
+            <LoanListPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/loans/:id"
+        element={
+          <ProtectedRoute>
+            <LoanDetailPage />
           </ProtectedRoute>
         }
       />

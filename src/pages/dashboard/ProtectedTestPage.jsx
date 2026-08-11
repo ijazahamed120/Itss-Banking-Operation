@@ -196,25 +196,30 @@ export function ProtectedTestPage() {
             </Button>
           </div>
 
-          {/* E3 — Loan Assessment Writer Placeholder Row */}
-          <div className="bg-slate-50 border-l-4 border-l-slate-300 border border-[#E2E8F0] rounded-2xl p-6 sm:p-8 opacity-85 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+          {/* E3 — Loan Assessment Writer Active Row */}
+          <div className="bg-white border-l-4 border-l-[#0F766E] border border-[#E2E8F0] rounded-2xl p-6 sm:p-8 corporate-card-shadow flex flex-col md:flex-row items-start md:items-center justify-between gap-6 hover:border-[#0B192C] transition-all">
             <div className="space-y-2 max-w-2xl">
               <div className="flex items-center gap-2">
-                <Badge variant="slate">E3 Workflow</Badge>
-                <span className="text-xs font-mono text-slate-500 font-bold">PLANNED</span>
+                <Badge variant="teal">Stage 3 Production Workflow</Badge>
+                <span className="text-xs font-mono text-[#0F766E] font-bold">E3 WORKFLOW</span>
               </div>
 
               <h3 className="text-xl font-extrabold text-[#0F172A] tracking-tight">
-                LOAN ASSESSMENT WRITER
+                LOAN DECISION NOTE WRITER
               </h3>
 
               <p className="text-xs sm:text-sm text-[#64748B] leading-relaxed">
-                Evaluate credit applications, debt ratios, and risk score benchmarks for loan approvals.
+                Review loan applications, credit scores, debt obligations, and applicant evidence to draft grounded decision notes.
               </p>
             </div>
 
-            <Button variant="secondary" size="md" disabled className="text-xs opacity-60 cursor-not-allowed shrink-0">
-              Pending Implementation
+            <Button
+              variant="primary"
+              size="lg"
+              onClick={() => navigate('/loans')}
+              className="text-xs font-bold py-3 px-6 shrink-0"
+            >
+              Open E3 Loan Assessments <ArrowRight className="w-4 h-4 ml-2" />
             </Button>
           </div>
 
