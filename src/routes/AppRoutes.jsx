@@ -9,6 +9,7 @@ import { CustomerListPage } from '../pages/customers/CustomerListPage.jsx';
 import { CustomerDetailPage } from '../pages/customers/CustomerDetailPage.jsx';
 import { LoanListPage } from '../pages/loans/LoanListPage.jsx';
 import { LoanDetailPage } from '../pages/loans/LoanDetailPage.jsx';
+import { ProfilePage } from '../pages/profile/ProfilePage.jsx';
 import { ComponentShowcase } from '../pages/ComponentShowcase.jsx';
 import { Unauthorized } from '../pages/errors/Unauthorized.jsx';
 import { NotFound } from '../pages/errors/NotFound.jsx';
@@ -25,6 +26,26 @@ export function AppRoutes() {
         element={
           <ProtectedRoute>
             <ProtectedTestPage />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Operations Portal (Alias / Route for /transactions) */}
+      <Route
+        path="/operations"
+        element={
+          <ProtectedRoute>
+            <Navigate to="/transactions" replace />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Employee Profile Route */}
+      <Route
+        path="/profile"
+        element={
+          <ProtectedRoute>
+            <ProfilePage />
           </ProtectedRoute>
         }
       />

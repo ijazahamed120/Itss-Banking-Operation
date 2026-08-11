@@ -1,42 +1,30 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth.js';
-import { ROLE_CONFIG } from '../../config/roles.js';
-import { ROLE_PERMISSIONS } from '../../config/permissions.js';
 import { Button } from '../../components/ui/Button.jsx';
 import { Card } from '../../components/ui/Card.jsx';
 import { Badge } from '../../components/ui/Badge.jsx';
 import {
   ShieldAlert,
-  Users,
-  FileCheck,
-  UserCheck,
   ArrowRight,
+  ChevronRight,
   TrendingUp,
   FileText,
-  Lock,
-  User,
-  Mail,
-  Shield,
-  LogOut,
+  Users,
   Building2,
-  CheckCircle2,
-  ChevronRight,
+  Lock,
 } from 'lucide-react';
 
 export function ProtectedTestPage() {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const navigate = useNavigate();
 
   if (!user) return null;
 
-  const roleMeta = ROLE_CONFIG[user.role] || { name: user.role, description: '' };
-  const userPermissions = ROLE_PERMISSIONS[user.role] || [];
-
   return (
-    <div className="space-y-12 pb-8">
-      {/* 7A. EXECUTIVE FULL-WIDTH HERO SECTION */}
-      <div className="bg-[#0B192C] text-white p-10 sm:p-14 rounded-3xl shadow-xl border border-[#1E3A5F] corporate-banner-glow relative overflow-hidden flex flex-col justify-between min-h-[380px]">
+    <div className="space-y-10 pb-8">
+      {/* 1. EXECUTIVE FULL-WIDTH HERO SECTION */}
+      <div className="w-full bg-gradient-to-r from-[#0B192C] via-[#1E3A5F] to-[#071A33] text-white p-8 sm:p-12 rounded-3xl shadow-xl border border-[#1E3A5F] corporate-banner-glow relative overflow-hidden flex flex-col justify-between min-h-[340px]">
         {/* Abstract Background Texture Overlay */}
         <div className="absolute inset-0 bg-[radial-gradient(#1E3A5F_1px,transparent_1px)] [background-size:28px_28px] opacity-30 pointer-events-none" />
         <div className="absolute -right-20 -bottom-20 w-96 h-96 bg-[#0F766E]/20 rounded-full blur-3xl pointer-events-none" />
@@ -46,17 +34,17 @@ export function ProtectedTestPage() {
           <Badge variant="teal" className="bg-teal-900/70 text-teal-300 border-teal-700 font-mono text-[11px] px-3 py-1">
             ITSS BANKING &bull; OPS & COMPLIANCE
           </Badge>
-          <span className="text-xs text-slate-400 font-mono">Stage 3 Production Ledger</span>
+          <span className="text-xs text-slate-400 font-mono">Stage 3 Production Platform</span>
         </div>
 
-        {/* Hero Main Heading & Narrative */}
-        <div className="max-w-3xl space-y-4 z-10 my-6">
+        {/* Hero Main Heading & Description */}
+        <div className="max-w-3xl space-y-3.5 z-10 my-4">
           <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-white leading-tight">
             Intelligent oversight for modern banking operations.
           </h1>
 
           <p className="text-sm sm:text-base text-slate-300 leading-relaxed font-normal max-w-2xl">
-            Monitor transactions, investigate suspicious activity, review customer risk and maintain compliance visibility across the banking operation.
+            Monitor transactions, investigate suspicious activity, review customer KYC risk, and make evidence-grounded lending decisions across the banking enterprise.
           </p>
         </div>
 
@@ -66,7 +54,7 @@ export function ProtectedTestPage() {
             variant="teal"
             size="lg"
             onClick={() => navigate('/transactions')}
-            className="text-xs font-bold py-3 px-6 shadow-md"
+            className="text-xs font-bold py-3 px-6 shadow-md cursor-pointer"
           >
             Open Operations <ArrowRight className="w-4 h-4 ml-2" />
           </Button>
@@ -75,20 +63,31 @@ export function ProtectedTestPage() {
             variant="secondary"
             size="lg"
             onClick={() => navigate('/reports')}
-            className="bg-white/10 hover:bg-white/20 text-white border-white/20 text-xs font-bold py-3 px-6"
+            className="bg-white/10 hover:bg-white/20 text-white border-white/20 text-xs font-bold py-3 px-6 cursor-pointer"
           >
             View Reports
           </Button>
         </div>
       </div>
 
-      {/* 7B. OPERATIONAL STATISTICS — EDITORIAL FINANCIAL LAYOUT */}
+      {/* 2. OPERATIONS AT A GLANCE WITH RIGHT-ALIGNED BUTTON */}
       <div className="space-y-4">
         <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
-          <h2 className="text-xs font-bold text-[#0B192C] uppercase tracking-widest">
-            OPERATIONS AT A GLANCE
-          </h2>
-          <span className="text-[11px] font-mono text-[#64748B]">Official Company Ledger</span>
+          <div className="space-y-0.5">
+            <h2 className="text-xs font-bold text-[#0B192C] uppercase tracking-widest">
+              OPERATIONS AT A GLANCE
+            </h2>
+            <p className="text-[11px] text-[#64748B]">Authoritative Company Ledger Summary</p>
+          </div>
+
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => navigate('/transactions')}
+            className="text-xs font-bold py-1.5 px-4 shadow-xs flex items-center gap-1.5 cursor-pointer"
+          >
+            Go to Operations <ArrowRight className="w-3.5 h-3.5" />
+          </Button>
         </div>
 
         <div className="bg-white border border-[#E2E8F0] rounded-2xl p-8 corporate-card-shadow">
@@ -130,21 +129,22 @@ export function ProtectedTestPage() {
         </div>
       </div>
 
-      {/* 8. CORE OPERATIONS — EDITORIAL HORIZONTAL FEATURE ROWS */}
+      {/* 3. BANKING OPERATIONS — 2x2 GRID */}
       <div className="space-y-6">
         <div className="space-y-1 border-b border-[#E2E8F0] pb-3">
           <h2 className="text-xs font-bold text-[#0B192C] uppercase tracking-widest">
             BANKING OPERATIONS
           </h2>
           <p className="text-xs text-[#64748B]">
-            A unified environment for transaction investigation, customer verification, credit assessment and payee risk review.
+            A unified environment for transaction investigation, customer verification, credit assessment, and payee risk review.
           </p>
         </div>
 
-        <div className="space-y-4">
-          {/* E1 — Active Workflow Editorial Row */}
-          <div className="bg-white border-l-4 border-l-[#0F766E] border border-[#E2E8F0] rounded-2xl p-6 sm:p-8 corporate-card-shadow flex flex-col md:flex-row items-start md:items-center justify-between gap-6 hover:border-[#0B192C] transition-all">
-            <div className="space-y-2 max-w-2xl">
+        {/* 2x2 Grid on Desktop (md:grid-cols-2), 1 col on Mobile */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {/* E1 — Active Workflow Card */}
+          <div className="bg-white border-l-4 border-l-[#0F766E] border border-[#E2E8F0] rounded-2xl p-6 sm:p-7 corporate-card-shadow flex flex-col justify-between space-y-5 hover:border-[#0B192C] transition-all">
+            <div className="space-y-2.5">
               <div className="flex items-center gap-2">
                 <Badge variant="teal">Stage 3 Production Workflow</Badge>
                 <span className="text-xs font-mono text-[#0F766E] font-bold">E1 WORKFLOW</span>
@@ -154,24 +154,24 @@ export function ProtectedTestPage() {
                 SUSPICIOUS TRANSFER EXPLAINER
               </h3>
 
-              <p className="text-xs sm:text-sm text-[#64748B] leading-relaxed">
+              <p className="text-xs text-[#64748B] leading-relaxed">
                 Investigate suspicious transaction activity using verified ledger, customer and account evidence combined with grounded AI explanations.
               </p>
             </div>
 
             <Button
               variant="primary"
-              size="lg"
+              size="md"
               onClick={() => navigate('/transactions')}
-              className="text-xs font-bold py-3 px-6 shrink-0"
+              className="text-xs font-bold py-2.5 px-5 w-fit cursor-pointer"
             >
-              Open E1 Investigation <ArrowRight className="w-4 h-4 ml-2" />
+              Open E1 Investigation <ArrowRight className="w-4 h-4 ml-1.5" />
             </Button>
           </div>
 
-          {/* E2 — KYC Profile Summarizer Active Row */}
-          <div className="bg-white border-l-4 border-l-[#0F766E] border border-[#E2E8F0] rounded-2xl p-6 sm:p-8 corporate-card-shadow flex flex-col md:flex-row items-start md:items-center justify-between gap-6 hover:border-[#0B192C] transition-all">
-            <div className="space-y-2 max-w-2xl">
+          {/* E2 — KYC Profile Summarizer Active Card */}
+          <div className="bg-white border-l-4 border-l-[#0F766E] border border-[#E2E8F0] rounded-2xl p-6 sm:p-7 corporate-card-shadow flex flex-col justify-between space-y-5 hover:border-[#0B192C] transition-all">
+            <div className="space-y-2.5">
               <div className="flex items-center gap-2">
                 <Badge variant="teal">Stage 3 Production Workflow</Badge>
                 <span className="text-xs font-mono text-[#0F766E] font-bold">E2 WORKFLOW</span>
@@ -181,24 +181,24 @@ export function ProtectedTestPage() {
                 KYC PROFILE SUMMARIZER
               </h3>
 
-              <p className="text-xs sm:text-sm text-[#64748B] leading-relaxed">
+              <p className="text-xs text-[#64748B] leading-relaxed">
                 Review customer identity, available KYC verification status, and linked account context using verified company records.
               </p>
             </div>
 
             <Button
               variant="primary"
-              size="lg"
+              size="md"
               onClick={() => navigate('/customers')}
-              className="text-xs font-bold py-3 px-6 shrink-0"
+              className="text-xs font-bold py-2.5 px-5 w-fit cursor-pointer"
             >
-              Open E2 KYC Profiles <ArrowRight className="w-4 h-4 ml-2" />
+              Open E2 KYC Profiles <ArrowRight className="w-4 h-4 ml-1.5" />
             </Button>
           </div>
 
-          {/* E3 — Loan Assessment Writer Active Row */}
-          <div className="bg-white border-l-4 border-l-[#0F766E] border border-[#E2E8F0] rounded-2xl p-6 sm:p-8 corporate-card-shadow flex flex-col md:flex-row items-start md:items-center justify-between gap-6 hover:border-[#0B192C] transition-all">
-            <div className="space-y-2 max-w-2xl">
+          {/* E3 — Loan Assessment Writer Active Card */}
+          <div className="bg-white border-l-4 border-l-[#0F766E] border border-[#E2E8F0] rounded-2xl p-6 sm:p-7 corporate-card-shadow flex flex-col justify-between space-y-5 hover:border-[#0B192C] transition-all">
+            <div className="space-y-2.5">
               <div className="flex items-center gap-2">
                 <Badge variant="teal">Stage 3 Production Workflow</Badge>
                 <span className="text-xs font-mono text-[#0F766E] font-bold">E3 WORKFLOW</span>
@@ -208,24 +208,24 @@ export function ProtectedTestPage() {
                 LOAN DECISION NOTE WRITER
               </h3>
 
-              <p className="text-xs sm:text-sm text-[#64748B] leading-relaxed">
+              <p className="text-xs text-[#64748B] leading-relaxed">
                 Review loan applications, credit scores, debt obligations, and applicant evidence to draft grounded decision notes.
               </p>
             </div>
 
             <Button
               variant="primary"
-              size="lg"
+              size="md"
               onClick={() => navigate('/loans')}
-              className="text-xs font-bold py-3 px-6 shrink-0"
+              className="text-xs font-bold py-2.5 px-5 w-fit cursor-pointer"
             >
-              Open E3 Loan Assessments <ArrowRight className="w-4 h-4 ml-2" />
+              Open E3 Loan Assessments <ArrowRight className="w-4 h-4 ml-1.5" />
             </Button>
           </div>
 
-          {/* E4 — Payee Risk Notes Placeholder Row */}
-          <div className="bg-slate-50 border-l-4 border-l-slate-300 border border-[#E2E8F0] rounded-2xl p-6 sm:p-8 opacity-85 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-            <div className="space-y-2 max-w-2xl">
+          {/* E4 — Payee Risk Notes Placeholder Card */}
+          <div className="bg-slate-50 border-l-4 border-l-slate-300 border border-[#E2E8F0] rounded-2xl p-6 sm:p-7 opacity-85 flex flex-col justify-between space-y-5">
+            <div className="space-y-2.5">
               <div className="flex items-center gap-2">
                 <Badge variant="slate">E4 Workflow</Badge>
                 <span className="text-xs font-mono text-slate-500 font-bold">PLANNED</span>
@@ -235,19 +235,19 @@ export function ProtectedTestPage() {
                 PAYEE RISK NOTES
               </h3>
 
-              <p className="text-xs sm:text-sm text-[#64748B] leading-relaxed">
+              <p className="text-xs text-[#64748B] leading-relaxed">
                 First-time payee verification, unusual transfer volume, and counterparty check notes.
               </p>
             </div>
 
-            <Button variant="secondary" size="md" disabled className="text-xs opacity-60 cursor-not-allowed shrink-0">
+            <Button variant="secondary" size="md" disabled className="text-xs opacity-60 cursor-not-allowed w-fit">
               Pending Implementation
             </Button>
           </div>
         </div>
       </div>
 
-      {/* 9. LARGE EDITORIAL VISUAL STORYTELLING SECTIONS */}
+      {/* 4. LARGE EDITORIAL VISUAL STORYTELLING SECTIONS */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* Storytelling Section 1 */}
         <div className="bg-[#0B192C] text-white p-8 sm:p-10 rounded-3xl border border-[#1E3A5F] flex flex-col justify-between space-y-6 corporate-banner-glow">
@@ -267,7 +267,7 @@ export function ProtectedTestPage() {
             variant="teal"
             size="md"
             onClick={() => navigate('/transactions')}
-            className="w-fit text-xs font-bold"
+            className="w-fit text-xs font-bold cursor-pointer"
           >
             Explore Investigations <ChevronRight className="w-4 h-4 ml-1" />
           </Button>
@@ -291,77 +291,12 @@ export function ProtectedTestPage() {
             variant="primary"
             size="md"
             onClick={() => navigate('/reports')}
-            className="w-fit text-xs font-bold"
+            className="w-fit text-xs font-bold cursor-pointer"
           >
             View Operations Audit <ChevronRight className="w-4 h-4 ml-1" />
           </Button>
         </div>
       </div>
-
-      {/* Authenticated Account Security & Role Matrix */}
-      <Card className="p-8 space-y-6">
-        <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-[#0B192C] text-white font-bold text-xs flex items-center justify-center shadow-xs">
-              {user.name.split(' ').map((n) => n[0]).join('')}
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-[#0F172A]">{user.name}</h3>
-              <p className="text-xs text-[#64748B]">
-                Employee ID: <span className="font-mono font-bold text-[#0B192C]">{user.id}</span>
-              </p>
-            </div>
-          </div>
-
-          <Badge variant="navy" className="px-3 py-1">
-            Account Assigned Role: {roleMeta.name}
-          </Badge>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-          <div className="bg-slate-50 p-4 rounded-xl border border-[#E2E8F0] space-y-1">
-            <span className="text-[10px] uppercase font-bold text-[#64748B] flex items-center gap-1">
-              <User className="w-3 h-3 text-[#0B192C]" /> Employee Name
-            </span>
-            <p className="font-bold text-[#0F172A] text-sm">{user.name}</p>
-          </div>
-
-          <div className="bg-slate-50 p-4 rounded-xl border border-[#E2E8F0] space-y-1">
-            <span className="text-[10px] uppercase font-bold text-[#64748B] flex items-center gap-1">
-              <Mail className="w-3 h-3 text-[#0B192C]" /> Account Email
-            </span>
-            <p className="font-mono font-bold text-[#0F172A] text-sm truncate">{user.email}</p>
-          </div>
-
-          <div className="bg-slate-50 p-4 rounded-xl border border-[#E2E8F0] space-y-1">
-            <span className="text-[10px] uppercase font-bold text-[#64748B] flex items-center gap-1">
-              <Shield className="w-3 h-3 text-[#0F766E]" /> Assigned System Role
-            </span>
-            <p className="font-mono font-bold text-[#0B192C] text-sm">{user.role}</p>
-          </div>
-        </div>
-
-        <div className="space-y-3 pt-2 border-t border-[#E2E8F0]">
-          <h4 className="text-xs font-bold text-[#0B192C] uppercase tracking-wider">
-            Assigned Security Rights & Responsibilities
-          </h4>
-          <p className="text-xs text-[#64748B] leading-relaxed">
-            {roleMeta.description}
-          </p>
-
-          <div className="flex flex-wrap gap-2 pt-1">
-            {userPermissions.map((perm) => (
-              <span
-                key={perm}
-                className="inline-flex items-center gap-1.5 px-3 py-1 bg-slate-100 border border-slate-200 text-[#0F172A] rounded-lg text-xs font-mono font-semibold"
-              >
-                <Lock className="w-3 h-3 text-[#0F766E]" />
-                {perm}
-              </span>
-            ))}
-          </div>
-        </div>
-      </Card>
     </div>
   );
 }

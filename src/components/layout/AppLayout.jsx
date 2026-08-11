@@ -1,8 +1,9 @@
 import React from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Header } from './Header.jsx';
+import { Footer } from './Footer.jsx';
 import { useAuth } from '../../hooks/useAuth.js';
-import { ShieldCheck, FileText, ArrowUpRight } from 'lucide-react';
+import { ShieldCheck } from 'lucide-react';
 
 export function AppLayout({ children }) {
   const auth = useAuth();
@@ -12,7 +13,10 @@ export function AppLayout({ children }) {
   const activeUser = auth?.user;
   const currentUser = activeUser || { name: 'Sarah Jenkins', role: 'COMPLIANCE_OFFICER' };
 
-  const isOperationalPage = location.pathname.startsWith('/transactions');
+  const isOperationalPage =
+    location.pathname.startsWith('/transactions') ||
+    location.pathname.startsWith('/customers') ||
+    location.pathname.startsWith('/loans');
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col font-sans">
@@ -30,24 +34,34 @@ export function AppLayout({ children }) {
               <button
                 onClick={() => navigate('/transactions')}
                 className={`px-2.5 py-1 rounded font-bold transition-all cursor-pointer ${
-                  location.pathname === '/transactions' ? 'bg-white/20 text-white' : 'text-slate-300 hover:text-white'
+                  location.pathname.startsWith('/transactions')
+                    ? 'bg-white/20 text-white'
+                    : 'text-slate-300 hover:text-white'
                 }`}
               >
-                E1 Transfers Ledger
+                E1 Transfers
               </button>
               <span className="text-slate-600">&bull;</span>
               <button
-                disabled
-                className="px-2.5 py-1 text-slate-500 font-semibold opacity-50 cursor-not-allowed"
+                onClick={() => navigate('/customers')}
+                className={`px-2.5 py-1 rounded font-bold transition-all cursor-pointer ${
+                  location.pathname.startsWith('/customers')
+                    ? 'bg-white/20 text-white'
+                    : 'text-slate-300 hover:text-white'
+                }`}
               >
                 E2 KYC Profiles
               </button>
               <span className="text-slate-600">&bull;</span>
               <button
-                disabled
-                className="px-2.5 py-1 text-slate-500 font-semibold opacity-50 cursor-not-allowed"
+                onClick={() => navigate('/loans')}
+                className={`px-2.5 py-1 rounded font-bold transition-all cursor-pointer ${
+                  location.pathname.startsWith('/loans')
+                    ? 'bg-white/20 text-white'
+                    : 'text-slate-300 hover:text-white'
+                }`}
               >
-                E3 Loan Assessments
+                E3 Loan Decisions
               </button>
             </div>
           </div>
@@ -60,24 +74,12 @@ export function AppLayout({ children }) {
       )}
 
       {/* Main Content Area */}
-      <main className="flex-1 p-6 md:p-10 max-w-7xl w-full mx-auto space-y-8">{children}</main>
+      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 md:px-8 py-6 space-y-8">
+        {children}
+      </main>
 
-      {/* Corporate Footer */}
-      <footer className="bg-white border-t border-[#E2E8F0] px-6 sm:px-8 py-6 text-xs text-[#64748B] mt-12">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <span className="font-bold text-[#0B192C]">ITSS BANKING OPERATIONS & COMPLIANCE</span>
-            <span className="text-slate-400">&bull;</span>
-            <span>Internal Compliance System</span>
-          </div>
-
-          <div className="flex items-center gap-4 text-[11px]">
-            <span>Verified Ledger Data</span>
-            <span>Grounded AI Explainer</span>
-            <span>Stage 3 &bull; E1 Active</span>
-          </div>
-        </div>
-      </footer>
+      {/* Professional Enterprise Banking Footer */}
+      <Footer />
     </div>
   );
 }

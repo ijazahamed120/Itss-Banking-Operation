@@ -43,3 +43,5 @@ export function getAuditLog() {
     return [];
   }
 }
+
+export const getAuditEvents = getAuditLog;
