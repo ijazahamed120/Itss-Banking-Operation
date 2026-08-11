@@ -190,7 +190,8 @@ STRICT GROUNDING & COMPLIANCE RULES:
      : '- This transaction is NORMAL (is_suspicious = N). Clearly state that the supplied data classifies this transaction as NORMAL. Do NOT use the heading "Why This Transaction Was Flagged". Never imply that a NORMAL transaction is suspicious merely because its amount, beneficiary name, narrative, or channel pattern appears unusual.'}
 5. Clearly distinguish raw observed CSV data (e.g., amount, counterparty, narrative, KYC status) from derived indicators (e.g., transfer-to-income ratio, working balance drain ratio).
 6. Format ALL monetary amounts strictly in Indian Rupees (₹). Never use '$' or USD formatting.
-7. Do not make the final compliance decision or claim the transaction is fraudulent. The final decision belongs to the human compliance officer.
+7. Do NOT calculate or infer customer age from Date of Birth. Use the supplied Date of Birth field as-is (e.g., '1982-10-20'). Do not introduce unnecessary derived personal attributes.
+8. Do not make the final compliance decision or claim the transaction is fraudulent. The final decision belongs to the human compliance officer.
 
 Generate a structured investigation note with these exact numbered sections:
 1. Investigation Summary
