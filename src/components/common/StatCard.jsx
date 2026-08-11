@@ -14,25 +14,26 @@ export function StatCard({
   className = '',
 }) {
   return (
-    <Card className={cn('hover:border-slate-300 transition-colors', className)}>
+    <Card className={cn('hover:border-[#0B192C] transition-all corporate-card-shadow border-t-2 border-t-[#0B192C]', className)}>
       <CardContent className="p-5">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-[#6B7280] uppercase tracking-wider">
+          <span className="text-[11px] font-bold text-[#64748B] uppercase tracking-wider">
             {title}
           </span>
           {Icon && (
-            <div className="p-2 bg-slate-100 rounded-md text-[#1E3A5F]">
+            <div className="p-2 bg-[#F8FAFC] rounded-lg text-[#0B192C] border border-[#E2E8F0]">
               <Icon className="w-4 h-4" />
             </div>
           )}
         </div>
-        <div className="mt-2 flex items-baseline justify-between">
-          <span className="text-2xl font-bold text-[#111827] tracking-tight">{value}</span>
+
+        <div className="mt-3 flex items-baseline justify-between">
+          <span className="text-3xl font-extrabold text-[#0F172A] tracking-tight">{value}</span>
           {trend && (
             <span
               className={cn(
-                'inline-flex items-center text-xs font-medium gap-0.5',
-                trendIsPositive ? 'text-emerald-600' : 'text-red-600'
+                'inline-flex items-center text-xs font-bold gap-0.5 px-2 py-0.5 rounded',
+                trendIsPositive ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-800'
               )}
             >
               {trendDirection === 'up' ? (
@@ -44,7 +45,8 @@ export function StatCard({
             </span>
           )}
         </div>
-        {subtitle && <p className="text-xs text-[#9CA3AF] mt-1.5">{subtitle}</p>}
+
+        {subtitle && <p className="text-xs text-[#64748B] font-medium mt-2">{subtitle}</p>}
       </CardContent>
     </Card>
   );

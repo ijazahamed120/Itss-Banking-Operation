@@ -13,8 +13,8 @@ export function AppLayout({ children, activeNav = 'dashboard', onSelectNav }) {
   const currentUser = activeUser || { name: 'Sarah Jenkins', role: currentRole };
 
   return (
-    <div className="min-h-screen bg-[#F7F8FA] flex flex-row">
-      {/* Shared Sidebar */}
+    <div className="min-h-screen bg-[#F8FAFC] flex flex-row">
+      {/* Shared Executive Sidebar */}
       <Sidebar activeId={activeNav} userRole={currentRole} onSelectNav={onSelectNav} />
 
       {/* Main Content Area */}
@@ -24,7 +24,7 @@ export function AppLayout({ children, activeNav = 'dashboard', onSelectNav }) {
           onRoleChange={setSimulatedRole}
           onLogout={auth?.logout}
         />
-        <main className="flex-1 p-6 md:p-8 max-w-7xl w-full mx-auto">{children}</main>
+        <main className="flex-1 p-6 md:p-8 max-w-7xl w-full mx-auto space-y-6">{children}</main>
       </div>
     </div>
   );

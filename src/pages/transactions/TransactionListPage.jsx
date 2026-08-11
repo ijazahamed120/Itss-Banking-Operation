@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import {
   ShieldAlert,
   Search,
@@ -8,7 +8,8 @@ import {
   TrendingUp,
   FileText,
   AlertTriangle,
-  RefreshCw,
+  ChevronRight,
+  CheckCircle2,
 } from 'lucide-react';
 import {
   getAllTransactions,
@@ -22,7 +23,6 @@ import { Card } from '../../components/ui/Card.jsx';
 import { Button } from '../../components/ui/Button.jsx';
 import { Badge } from '../../components/ui/Badge.jsx';
 import { SearchBar } from '../../components/common/SearchBar.jsx';
-import { FilterBar } from '../../components/common/FilterBar.jsx';
 import { StatCard } from '../../components/common/StatCard.jsx';
 import { DataTable } from '../../components/common/DataTable.jsx';
 
@@ -41,6 +41,7 @@ export function TransactionListPage() {
     () => allTxns.filter((t) => t.is_suspicious === 'Y').length,
     [allTxns]
   );
+  const normalCount = allTxns.length - suspiciousCount;
   const totalVolumeINR = useMemo(
     () => allTxns.reduce((acc, t) => acc + Math.abs(t.amount || 0), 0),
     [allTxns]
@@ -56,14 +57,14 @@ export function TransactionListPage() {
     });
   }, [statusFilter, typeFilter, channelFilter, searchQuery]);
 
-  // Columns setup
+  // Table Columns
   const columns = [
     {
       header: 'TXN ID',
       key: 'txn_id',
       render: (val, row) => (
         <div className="flex items-center gap-2">
-          <span className="font-mono font-bold text-[#1E3A5F] text-xs">{val}</span>
+          <span className="font-mono font-bold text-[#0B192C] text-xs">{val}</span>
           {row.is_suspicious === 'Y' && (
             <span className="px-1.5 py-0.2 text-[9px] font-extrabold bg-red-100 text-red-800 border border-red-200 rounded uppercase">
               Flagged
@@ -75,7 +76,7 @@ export function TransactionListPage() {
     {
       header: 'Date',
       key: 'txn_date',
-      render: (val) => <span className="text-xs text-[#6B7280]">{formatDate(val, false)}</span>,
+      render: (val) => <span className="text-xs text-[#64748B] font-medium">{formatDate(val, false)}</span>,
     },
     {
       header: 'Customer',
@@ -84,8 +85,8 @@ export function TransactionListPage() {
         const customer = getCustomerById(val);
         return (
           <div className="flex flex-col">
-            <span className="text-xs font-bold text-[#111827]">{customer ? customer.name_1 : val}</span>
-            <span className="text-[10px] font-mono text-[#6B7280]">ID: {val}</span>
+            <span className="text-xs font-bold text-[#0F172A]">{customer ? customer.name_1 : val}</span>
+            <span className="text-[10px] font-mono text-[#64748B]">ID: {val}</span>
           </div>
         );
       },
@@ -95,8 +96,8 @@ export function TransactionListPage() {
       key: 'counterparty',
       render: (val, row) => (
         <div className="flex flex-col max-w-[160px]">
-          <span className="text-xs font-medium text-[#111827] truncate">{val || 'N/A'}</span>
-          <span className="text-[10px] text-[#6B7280] truncate">{row.narrative}</span>
+          <span className="text-xs font-bold text-[#0F172A] truncate">{val || 'N/A'}</span>
+          <span className="text-[10px] text-[#64748B] truncate">{row.narrative}</span>
         </div>
       ),
     },
@@ -104,7 +105,7 @@ export function TransactionListPage() {
       header: 'Channel',
       key: 'channel',
       render: (val) => (
-        <span className="px-2 py-0.5 text-[10px] font-mono font-semibold bg-slate-100 text-slate-800 border border-slate-200 rounded">
+        <span className="px-2 py-0.5 text-[10px] font-mono font-bold bg-slate-100 text-slate-800 border border-slate-200 rounded">
           {val}
         </span>
       ),
@@ -113,7 +114,7 @@ export function TransactionListPage() {
       header: 'Type',
       key: 'txn_type',
       render: (val) => (
-        <Badge variant={val === 'DEBIT' ? 'secondary' : 'teal'}>
+        <Badge variant={val === 'DEBIT' ? 'default' : 'teal'}>
           {val}
         </Badge>
       ),
@@ -125,7 +126,7 @@ export function TransactionListPage() {
         const formatted = formatCurrency(Math.abs(val));
         const isDebit = row.txn_type === 'DEBIT' || val < 0;
         return (
-          <span className={`text-xs font-bold font-mono ${isDebit ? 'text-slate-900' : 'text-emerald-700'}`}>
+          <span className={`text-xs font-bold font-mono ${isDebit ? 'text-[#0F172A]' : 'text-emerald-700'}`}>
             {isDebit ? '-' : '+'}{formatted}
           </span>
         );
@@ -142,7 +143,7 @@ export function TransactionListPage() {
             e.stopPropagation();
             navigate(`/transactions/${val}`);
           }}
-          className="text-xs py-1 px-2.5"
+          className="text-xs py-1 px-2.5 font-bold"
         >
           Investigate <ArrowUpRight className="w-3 h-3 ml-1" />
         </Button>
@@ -152,23 +153,31 @@ export function TransactionListPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
+      {/* Breadcrumb Header */}
+      <div className="flex items-center gap-2 text-xs text-[#64748B]">
+        <Link to="/" className="hover:text-[#0B192C] hover:underline font-medium">
+          Dashboard
+        </Link>
+        <ChevronRight className="w-3.5 h-3.5" />
+        <span className="font-bold text-[#0F172A]">Suspicious Transfer Operations</span>
+      </div>
+
       <PageHeader
-        title="E1 — Suspicious Transfer Explainer"
-        subtitle="Operational transaction ledger populated from official company dataset (transactions.csv)."
-        badge={<Badge variant="primary">Official ITSS Ledger</Badge>}
+        title="Suspicious Transfer Operations (E1)"
+        subtitle="Review transaction activity using verified ledger evidence from official company dataset."
+        badge={<Badge variant="navy">Official Company Ledger</Badge>}
       />
 
-      {/* Metric Stat Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      {/* Executive Operational Metrics Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
-          title="Total Ledger Records"
+          title="TOTAL LEDGER RECORDS"
           value={allTxns.length.toString()}
-          subtitle="Processed in system"
+          subtitle="Processed in ledger"
           icon={FileText}
         />
         <StatCard
-          title="Flagged Suspicious Wires"
+          title="FLAGGED SUSPICIOUS"
           value={suspiciousCount.toString()}
           trend={`${((suspiciousCount / allTxns.length) * 100).toFixed(1)}%`}
           trendDirection="up"
@@ -177,21 +186,27 @@ export function TransactionListPage() {
           icon={ShieldAlert}
         />
         <StatCard
-          title="Total Transfer Volume"
+          title="NORMAL TRANSACTIONS"
+          value={normalCount.toString()}
+          subtitle="Verified normal activity"
+          icon={CheckCircle2}
+        />
+        <StatCard
+          title="TOTAL TRANSFER VOLUME"
           value={`₹${(totalVolumeINR / 10000000).toFixed(2)} Cr`}
-          subtitle="INR Aggregate Value"
+          subtitle="Aggregate Ledger INR Value"
           icon={TrendingUp}
         />
       </div>
 
-      {/* Mode / Preset Tabs */}
-      <div className="flex items-center gap-2 border-b border-[#E2E5EA] pb-3">
+      {/* Mode / Preset Filter Tabs */}
+      <div className="flex items-center gap-2 border-b border-[#E2E8F0] pb-3">
         <button
           onClick={() => setStatusFilter('ALL')}
-          className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+          className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
             statusFilter === 'ALL'
-              ? 'bg-[#1E3A5F] text-white shadow-xs'
-              : 'bg-white text-[#6B7280] border border-[#E2E5EA] hover:bg-slate-50'
+              ? 'bg-[#0B192C] text-white shadow-xs'
+              : 'bg-white text-[#475569] border border-[#E2E8F0] hover:bg-slate-50'
           }`}
         >
           All Transactions ({allTxns.length})
@@ -199,7 +214,7 @@ export function TransactionListPage() {
 
         <button
           onClick={() => setStatusFilter('SUSPICIOUS_ONLY')}
-          className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+          className={`px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
             statusFilter === 'SUSPICIOUS_ONLY'
               ? 'bg-red-700 text-white shadow-xs'
               : 'bg-white text-red-700 border border-red-200 hover:bg-red-50'
@@ -211,13 +226,13 @@ export function TransactionListPage() {
 
         <button
           onClick={() => setStatusFilter('NORMAL_ONLY')}
-          className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+          className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
             statusFilter === 'NORMAL_ONLY'
               ? 'bg-[#0F766E] text-white shadow-xs'
-              : 'bg-white text-[#6B7280] border border-[#E2E5EA] hover:bg-slate-50'
+              : 'bg-white text-[#475569] border border-[#E2E8F0] hover:bg-slate-50'
           }`}
         >
-          Normal Transactions ({allTxns.length - suspiciousCount})
+          Normal Transactions ({normalCount})
         </button>
       </div>
 
@@ -232,12 +247,12 @@ export function TransactionListPage() {
 
           <div className="flex items-center gap-3">
             {/* Type Filter */}
-            <div className="flex items-center gap-1.5 text-xs text-[#6B7280]">
-              <span className="font-semibold">Type:</span>
+            <div className="flex items-center gap-1.5 text-xs text-[#64748B]">
+              <span className="font-bold">Type:</span>
               <select
                 value={typeFilter}
                 onChange={(e) => setTypeFilter(e.target.value)}
-                className="bg-[#F7F8FA] border border-[#E2E5EA] rounded-md px-2 py-1 text-xs text-[#111827] focus:outline-none"
+                className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-md px-2 py-1 text-xs text-[#0F172A] font-medium focus:outline-none"
               >
                 <option value="ALL">All Types</option>
                 <option value="DEBIT">Debit</option>
@@ -246,12 +261,12 @@ export function TransactionListPage() {
             </div>
 
             {/* Channel Filter */}
-            <div className="flex items-center gap-1.5 text-xs text-[#6B7280]">
-              <span className="font-semibold">Channel:</span>
+            <div className="flex items-center gap-1.5 text-xs text-[#64748B]">
+              <span className="font-bold">Channel:</span>
               <select
                 value={channelFilter}
                 onChange={(e) => setChannelFilter(e.target.value)}
-                className="bg-[#F7F8FA] border border-[#E2E5EA] rounded-md px-2 py-1 text-xs text-[#111827] focus:outline-none"
+                className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-md px-2 py-1 text-xs text-[#0F172A] font-medium focus:outline-none"
               >
                 <option value="ALL">All Channels</option>
                 <option value="IB">Internet Banking (IB)</option>

@@ -19,6 +19,16 @@ export const WORKFLOWS = {
 };
 
 /**
+ * Demo Account Credentials
+ */
+export const DEMO_CREDENTIALS = {
+  ADMIN: { email: 'admin@itss.com', password: 'demo123' },
+  COMPLIANCE_OFFICER: { email: 'compliance@itss.com', password: 'demo123' },
+  RISK_ANALYST: { email: 'analyst@itss.com', password: 'demo123' },
+  AUDITOR: { email: 'auditor@itss.com', password: 'demo123' },
+};
+
+/**
  * Transaction Statuses
  */
 export const TRANSACTION_STATUS = {
@@ -35,6 +45,6 @@ export const TRANSACTION_STATUS = {
 export const BRAND_CONFIG = {
   name: 'ITSS Banking Operations Console',
   shortName: 'ITSS Ops',
-  version: '1.0.0 Stage 1',
+  version: '1.0.0 Stage 3',
   supportEmail: 'compliance-ops@itss-bank.internal',
 };

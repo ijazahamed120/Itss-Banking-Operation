@@ -21,28 +21,28 @@ export function DataTable({
   }
 
   return (
-    <div className={cn('w-full border border-[#E2E5EA] rounded-lg overflow-x-auto bg-white shadow-sm', className)}>
-      <table className="w-full text-left text-sm text-[#111827] border-collapse">
-        <thead className="bg-[#F7F8FA] border-b border-[#E2E5EA] text-xs font-semibold text-[#6B7280] uppercase tracking-wider">
+    <div className={cn('w-full border border-[#E2E8F0] rounded-xl overflow-x-auto bg-white corporate-card-shadow', className)}>
+      <table className="w-full text-left text-xs text-[#0F172A] border-collapse">
+        <thead className="bg-[#0B192C] text-white border-b border-[#0B192C] text-[11px] font-bold uppercase tracking-wider select-none">
           <tr>
             {columns.map((col, idx) => (
               <th
                 key={col.key || idx}
                 scope="col"
-                className={cn('px-4 py-3 font-semibold', col.align === 'right' && 'text-right', col.className)}
+                className={cn('px-4 py-3.5 font-bold text-slate-200', col.align === 'right' && 'text-right', col.className)}
               >
                 {col.header}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-[#E2E5EA]">
+        <tbody className="divide-y divide-[#E2E8F0]">
           {data.map((row, rowIdx) => (
             <tr
               key={row.id || rowIdx}
               onClick={() => onRowClick && onRowClick(row)}
               className={cn(
-                'hover:bg-slate-50 transition-colors',
+                'hover:bg-slate-50/80 transition-all duration-150',
                 onRowClick && 'cursor-pointer'
               )}
             >
@@ -50,7 +50,7 @@ export function DataTable({
                 <td
                   key={col.key || colIdx}
                   className={cn(
-                    'px-4 py-3.5 text-xs font-normal whitespace-nowrap text-[#111827]',
+                    'px-4 py-3.5 text-xs font-normal whitespace-nowrap text-[#0F172A]',
                     col.align === 'right' && 'text-right',
                     col.className
                   )}
