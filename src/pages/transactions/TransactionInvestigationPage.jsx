@@ -57,9 +57,12 @@ export function TransactionInvestigationPage() {
 
   // AI Note state
   const [aiNote, setAiNote] = useState('');
+  const [initialGeneratedNote, setInitialGeneratedNote] = useState('');
+  const [isEdited, setIsEdited] = useState(false);
   const [isAiLoading, setIsAiLoading] = useState(false);
   const [aiError, setAiError] = useState(null);
   const [isAiGenerated, setIsAiGenerated] = useState(false);
+  const [isRegenerateConfirmOpen, setIsRegenerateConfirmOpen] = useState(false);
 
   // Case Status state
   const [caseStatus, setCaseStatus] = useState(transaction?.is_suspicious === 'Y' ? 'FLAGGED' : 'NORMAL');
@@ -72,23 +75,34 @@ export function TransactionInvestigationPage() {
   // Load AI Note automatically on mount
   useEffect(() => {
     if (transaction) {
-      handleGenerateAiNote();
+      executeRegenerate();
     }
   }, [id]);
 
-  const handleGenerateAiNote = async () => {
+  const executeRegenerate = async () => {
     if (!transaction) return;
     setIsAiLoading(true);
     setAiError(null);
+    setIsRegenerateConfirmOpen(false);
 
     try {
       const res = await generateInvestigationNote(transaction.txn_id);
       setAiNote(res.content);
+      setInitialGeneratedNote(res.content);
+      setIsEdited(false);
       setIsAiGenerated(true);
     } catch (err) {
       setAiError('Failed to generate AI investigation note. Please retry.');
     } finally {
       setIsAiLoading(false);
+    }
+  };
+
+  const handleRegenerateClick = () => {
+    if (isEdited) {
+      setIsRegenerateConfirmOpen(true);
+    } else {
+      executeRegenerate();
     }
   };
 
@@ -450,7 +464,7 @@ export function TransactionInvestigationPage() {
             ) : aiError ? (
               <div className="p-4 bg-red-50 border border-red-200 rounded-lg text-xs text-red-800 space-y-2">
                 <p>{aiError}</p>
-                <Button variant="secondary" size="sm" onClick={handleGenerateAiNote}>
+                <Button variant="secondary" size="sm" onClick={executeRegenerate}>
                   Retry Generation
                 </Button>
               </div>
@@ -458,21 +472,36 @@ export function TransactionInvestigationPage() {
               <div className="space-y-2">
                 <textarea
                   value={aiNote}
-                  onChange={(e) => setAiNote(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setAiNote(val);
+                    if (val !== initialGeneratedNote) {
+                      setIsEdited(true);
+                    } else {
+                      setIsEdited(false);
+                    }
+                  }}
                   rows={14}
                   className="w-full p-3 bg-[#F7F8FA] border border-[#E2E5EA] rounded-lg text-xs font-mono text-[#111827] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E] leading-relaxed resize-y"
                   placeholder="AI investigation note will appear here..."
                 />
 
                 <div className="flex items-center justify-between pt-1">
-                  <span className="text-[10px] text-[#6B7280]">Editable Note Text</span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[10px] text-[#6B7280]">Editable Note Text</span>
+                    {isEdited && (
+                      <span className="text-[9px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.2 rounded border border-amber-200">
+                        Manually Edited
+                      </span>
+                    )}
+                  </div>
 
                   <div className="flex items-center gap-2">
                     <Button variant="secondary" size="sm" onClick={handleCopyNote} className="text-xs py-1 px-2">
                       <Copy className="w-3 h-3 mr-1" /> Copy Note
                     </Button>
 
-                    <Button variant="teal" size="sm" onClick={handleGenerateAiNote} className="text-xs py-1 px-2">
+                    <Button variant="teal" size="sm" onClick={handleRegenerateClick} className="text-xs py-1 px-2">
                       <RefreshCw className="w-3 h-3 mr-1" /> Regenerate
                     </Button>
                   </div>
@@ -553,6 +582,17 @@ export function TransactionInvestigationPage() {
         message={`Are you sure you want to execute '${pendingAction?.actionName}' for transaction ${transaction.txn_id}? This action will update the compliance status and create an immutable audit record.`}
         confirmText="Confirm Action"
         variant={pendingAction?.actionName === 'Escalate Case' ? 'danger' : 'primary'}
+      />
+
+      {/* Regenerate AI Note Confirmation Modal */}
+      <ConfirmDialog
+        isOpen={isRegenerateConfirmOpen}
+        onClose={() => setIsRegenerateConfirmOpen(false)}
+        onConfirm={executeRegenerate}
+        title="Regenerate AI Note?"
+        message="Your current edits will be replaced by a newly generated AI draft."
+        confirmText="Regenerate"
+        variant="warning"
       />
     </div>
   );
