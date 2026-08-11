@@ -196,7 +196,7 @@ Generate a structured investigation note with the following exact sections:
 5. Recommended Checks
 6. Important Limitations`;
 
-        const modelName = process.env.ANTHROPIC_MODEL || 'claude-3-5-sonnet-20241022';
+        const modelName = process.env.ANTHROPIC_MODEL || 'claude-3-7-sonnet-20250219';
 
         // Direct HTTPS call to Anthropic Messages API
         const anthropicRes = await fetch('https://api.anthropic.com/v1/messages', {
