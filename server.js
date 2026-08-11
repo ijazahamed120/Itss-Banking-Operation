@@ -176,23 +176,25 @@ Opening Date: ${acc ? acc.opening_date : 'Not available in supplied data'}
 DERIVED RISK INDICATORS:
 ${derivedIndicators.length > 0 ? derivedIndicators.map((i, idx) => `${idx + 1}. [Derived Indicator] ${i.label}: ${i.detail}`).join('\n') : 'No elevated risk indicators derived.'}`;
 
+        const sectionTwoTitle = isSuspicious ? 'Why This Transaction Was Flagged' : 'Transaction Assessment';
+
         const systemPrompt = `You are an investigation-note drafting assistant for an internal banking operations and compliance system.
 
-Use ONLY the evidence provided in the user context data.
-Do not invent facts.
-Do not infer unavailable personal, financial, regulatory, legal, or transaction information.
-If required information is unavailable, explicitly state: 'Not available in supplied data.'
-Do not claim that a transaction is fraudulent.
-Do not make the final compliance decision.
+STRICT GROUNDING & COMPLIANCE RULES:
+1. Use ONLY the factual evidence provided in the user context data.
+2. Do NOT invent risk factors, facts, customer behavior, regulatory conclusions, or fraud claims.
+3. If required information is unavailable in the supplied data, explicitly state: 'Not available in supplied data.'
+4. Ground-Truth Status Guidance:
+   ${isSuspicious 
+     ? '- This transaction is FLAGGED SUSPICIOUS (is_suspicious = Y). Explain the observed evidence and derived indicators supporting this classification.'
+     : '- This transaction is NORMAL (is_suspicious = N). Clearly state that the supplied data classifies this transaction as NORMAL. Do NOT use the heading "Why This Transaction Was Flagged". Never imply that a NORMAL transaction is suspicious merely because its amount, beneficiary name, narrative, or channel pattern appears unusual.'}
+5. Clearly distinguish raw observed CSV data (e.g., amount, counterparty, narrative, KYC status) from derived indicators (e.g., transfer-to-income ratio, working balance drain ratio).
+6. Format ALL monetary amounts strictly in Indian Rupees (₹). Never use '$' or USD formatting.
+7. Do not make the final compliance decision or claim the transaction is fraudulent. The final decision belongs to the human compliance officer.
 
-Explain why the transaction was flagged based on the supplied evidence.
-Clearly distinguish observed data from derived indicators.
-Suggest practical verification checks that an officer can perform.
-The final decision belongs to the human compliance officer.
-
-Generate a structured investigation note with the following exact sections:
+Generate a structured investigation note with these exact numbered sections:
 1. Investigation Summary
-2. Why This Transaction Was Flagged
+2. ${sectionTwoTitle}
 3. Supporting Evidence
 4. Customer / Account Context
 5. Recommended Checks
