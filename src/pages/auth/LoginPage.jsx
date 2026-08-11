@@ -21,13 +21,15 @@ import {
 
 export function LoginPage() {
   const navigate = useNavigate();
-  const { login, isAuthenticating, authError, user } = useAuth();
+  const { login, user } = useAuth();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [selectedDemoRole, setSelectedDemoRole] = useState(null);
+  const [isAuthenticating, setIsAuthenticating] = useState(false);
+  const [authError, setAuthError] = useState(null);
 
   // Redirect if already logged in
   if (user) {
@@ -39,9 +41,18 @@ export function LoginPage() {
     e.preventDefault();
     if (!email || !password) return;
 
-    const success = await login(email, password, rememberMe);
-    if (success) {
-      navigate('/', { replace: true });
+    setIsAuthenticating(true);
+    setAuthError(null);
+
+    try {
+      const authenticatedUser = await login({ email, password, rememberMe });
+      if (authenticatedUser) {
+        navigate('/', { replace: true });
+      }
+    } catch (err) {
+      setAuthError(err.message || 'Invalid employee ID or password. Please try again.');
+    } finally {
+      setIsAuthenticating(false);
     }
   };
 
