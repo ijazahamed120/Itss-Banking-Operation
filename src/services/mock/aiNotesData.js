@@ -3,7 +3,7 @@
  */
 export const mockAiNotes = {
   suspiciousTransfer: `INVESTIGATION DRAFT SUMMARY:
-Transaction TXN-908214 ($250,000.00 USD) originates from account ACC-99201482 (Apex Logistics LLC) routed to Vanguard Global Shell LLC in the Cayman Islands.
+Transaction TXN-908214 (₹2,50,000) originates from account ACC-99201482 (Apex Logistics LLC) routed to Vanguard Global Shell LLC in the Cayman Islands.
 
 KEY RISK DRIVERS:
 1. Destination Jurisdiction: Cayman Islands (FATF grey-listed territory).
@@ -24,7 +24,7 @@ SUMMARY FINDINGS:
 
   loanAssessment: `CREDIT DECISION MEMO DRAFT:
 Applicant: Apex Commercial Logistics LLC (LOAN-77391)
-Requested: $1,500,000 USD (60 Months)
+Requested: ₹15,00,000 (60 Months)
 
 RISK RATING: HIGH (Score: 72/100)
 - DTI Ratio: 48% (exceeds standard 40% commercial policy threshold).

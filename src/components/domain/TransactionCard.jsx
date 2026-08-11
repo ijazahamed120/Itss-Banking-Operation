@@ -12,7 +12,7 @@ export function TransactionCard({ transaction, onViewDetails, className = '' }) 
   const {
     transactionId,
     amount,
-    currency = 'USD',
+    currency = 'INR',
     senderAccount,
     recipientName,
     recipientAccount,

@@ -1,25 +1,34 @@
 import React from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
+import { LoginPage } from '../pages/auth/LoginPage.jsx';
+import { ProtectedRoute } from './ProtectedRoute.jsx';
+import { ProtectedTestPage } from '../pages/dashboard/ProtectedTestPage.jsx';
 import { ComponentShowcase } from '../pages/ComponentShowcase.jsx';
+import { Unauthorized } from '../pages/errors/Unauthorized.jsx';
+import { NotFound } from '../pages/errors/NotFound.jsx';
 
 export function AppRoutes() {
   return (
     <Routes>
-      {/* Stage 1 Default Entry: Component Showcase */}
-      <Route path="/" element={<ComponentShowcase />} />
+      {/* Public Auth Route */}
+      <Route path="/login" element={<LoginPage />} />
+
+      {/* Stage 2 Protected Default Entry: Temporary Protected Test Page */}
+      <Route
+        path="/"
+        element={
+          <ProtectedRoute>
+            <ProtectedTestPage />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Stage 1 Development Route preserved */}
       <Route path="/showcase" element={<ComponentShowcase />} />
 
-      {/* Stage 1 Placeholders for future stage routes */}
-      <Route path="/dashboard" element={<ComponentShowcase />} />
-      <Route path="/transactions" element={<ComponentShowcase />} />
-      <Route path="/customers" element={<ComponentShowcase />} />
-      <Route path="/loans" element={<ComponentShowcase />} />
-      <Route path="/payees" element={<ComponentShowcase />} />
-      <Route path="/reports" element={<ComponentShowcase />} />
-      <Route path="/settings" element={<ComponentShowcase />} />
-
-      {/* Fallback to Showcase */}
-      <Route path="*" element={<Navigate to="/" replace />} />
+      {/* Error & Unauthorized Routes */}
+      <Route path="/unauthorized" element={<Unauthorized />} />
+      <Route path="*" element={<NotFound />} />
     </Routes>
   );
 }

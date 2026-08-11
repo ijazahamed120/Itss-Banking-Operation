@@ -1,11 +1,18 @@
 import React, { useState } from 'react';
-import { BrowserRouter, useLocation, useNavigate } from 'react-router-dom';
+import { BrowserRouter, useLocation } from 'react-router-dom';
+import { AuthProvider } from './context/AuthContext.jsx';
 import { ToastProvider } from './context/ToastContext.jsx';
 import { AppLayout } from './components/layout/AppLayout.jsx';
 import { AppRoutes } from './routes/AppRoutes.jsx';
 
 function MainAppContent() {
   const [activeNav, setActiveNav] = useState('dashboard');
+  const location = useLocation();
+
+  // If on login page, render full screen without the main sidebar/header layout
+  if (location.pathname === '/login') {
+    return <AppRoutes />;
+  }
 
   return (
     <AppLayout activeNav={activeNav} onSelectNav={setActiveNav}>
@@ -17,9 +24,11 @@ function MainAppContent() {
 export default function App() {
   return (
     <BrowserRouter>
-      <ToastProvider>
-        <MainAppContent />
-      </ToastProvider>
+      <AuthProvider>
+        <ToastProvider>
+          <MainAppContent />
+        </ToastProvider>
+      </AuthProvider>
     </BrowserRouter>
   );
 }

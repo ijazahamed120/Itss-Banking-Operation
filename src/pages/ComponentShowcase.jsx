@@ -54,6 +54,7 @@ import { TransactionHistoryBarChart } from '../components/charts/TransactionHist
 // Mock Data & Toast
 import { mockTransactions, mockCustomers, mockLoans, mockPayees, mockRiskReasons, mockRecommendedChecks, mockAiNotes } from '../services/mock/index.js';
 import { useToast } from '../hooks/useToast.js';
+import { formatCurrency } from '../utils/formatters.js';
 
 export function ComponentShowcase() {
   const toast = useToast();
@@ -70,7 +71,7 @@ export function ComponentShowcase() {
   const columns = [
     { header: 'TXN ID', key: 'transactionId', render: (val) => <span className="font-mono font-bold text-[#1E3A5F]">{val}</span> },
     { header: 'Recipient', key: 'recipientName' },
-    { header: 'Amount', key: 'amount', render: (val) => `$${val.toLocaleString()}` },
+    { header: 'Amount', key: 'amount', render: (val) => formatCurrency(val) },
     { header: 'Risk Level', key: 'riskLevel', render: (val, row) => <RiskBadge level={val} score={row.riskScore} /> },
     { header: 'Status', key: 'status', render: (val) => <StatusBadge status={val} /> },
   ];
@@ -158,7 +159,7 @@ export function ComponentShowcase() {
           />
           <StatCard
             title="Total Transfer Volume"
-            value="$18.4M"
+            value="₹1.84 Crore"
             trend="+8.5%"
             trendDirection="up"
             trendIsPositive={true}
@@ -241,7 +242,7 @@ export function ComponentShowcase() {
               alert={{
                 id: 'A-1',
                 title: 'High Velocity Transfer Spike',
-                description: 'Account ACC-99201482 initiated 4 wires within 2 hours totaling $1.2M.',
+                description: 'Account ACC-99201482 initiated 4 wires within 2 hours totaling ₹1.2 Crore.',
                 severity: 'CRITICAL',
                 timestamp: new Date().toISOString(),
               }}

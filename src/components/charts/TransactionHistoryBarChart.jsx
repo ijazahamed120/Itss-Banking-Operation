@@ -23,7 +23,7 @@ const sampleBarData = [
 ];
 
 export function TransactionHistoryBarChart({
-  title = 'Monthly Transaction Value Comparison ($)',
+  title = 'Monthly Transaction Value Comparison (₹ in Lakh)',
   data = sampleBarData,
   className = '',
 }) {
@@ -40,7 +40,7 @@ export function TransactionHistoryBarChart({
               <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#6B7280' }} />
               <YAxis
                 tick={{ fontSize: 11, fill: '#6B7280' }}
-                tickFormatter={(val) => `$${val / 1000}k`}
+                tickFormatter={(val) => `₹${val / 100000}L`}
               />
               <Tooltip
                 formatter={(val) => [formatCurrency(val), 'Volume']}

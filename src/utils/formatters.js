@@ -1,20 +1,6 @@
-/**
- * Formats a numeric value into USD currency format
- * @param {number|string} amount - The amount to format
- * @param {string} currency - Currency code (default: USD)
- * @returns {string} Formatted currency string (e.g. "$12,450.00")
- */
-export function formatCurrency(amount, currency = 'USD') {
-  const num = Number(amount);
-  if (isNaN(num)) return '$0.00';
+import { formatCurrency, formatCompactINR } from './formatCurrency.js';
 
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: currency,
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(num);
-}
+export { formatCurrency, formatCompactINR };
 
 /**
  * Formats a date string or timestamp into readable date-time format

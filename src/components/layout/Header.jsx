@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
-import { Search, Bell, Shield, User, ChevronDown } from 'lucide-react';
+import { Search, Bell, Shield, User, ChevronDown, LogOut } from 'lucide-react';
 import { USER_ROLES } from '../../utils/constants.js';
 import { ROLE_CONFIG } from '../../config/roles.js';
 
 export function Header({
   currentUser = { name: 'Sarah Jenkins', role: USER_ROLES.COMPLIANCE_OFFICER },
   onRoleChange,
+  onLogout,
 }) {
   const [showNotifications, setShowNotifications] = useState(false);
+  const [showProfileMenu, setShowProfileMenu] = useState(false);
 
   return (
     <header className="h-16 bg-white border-b border-[#E2E5EA] px-6 flex items-center justify-between sticky top-0 z-30 shadow-2xs">
@@ -61,7 +63,7 @@ export function Header({
               <div className="space-y-2">
                 <div className="p-2 bg-red-50 rounded border border-red-100 text-red-900">
                   <p className="font-medium">Critical Risk Transfer Flagged</p>
-                  <p className="text-[10px] text-red-700 mt-0.5">TXN-908215 • $980,000 to Panama</p>
+                  <p className="text-[10px] text-red-700 mt-0.5">TXN-908215 • ₹9,80,000 to Panama</p>
                 </div>
                 <div className="p-2 bg-amber-50 rounded border border-amber-100 text-amber-900">
                   <p className="font-medium">PEP Reverification Due</p>
@@ -73,17 +75,47 @@ export function Header({
         </div>
 
         {/* User Profile Menu */}
-        <div className="flex items-center gap-2.5 pl-2 border-l border-[#E2E5EA]">
-          <div className="w-8 h-8 rounded-full bg-[#1E3A5F] text-white flex items-center justify-center font-bold text-xs">
-            {currentUser.name.split(' ').map((n) => n[0]).join('')}
-          </div>
-          <div className="hidden sm:flex flex-col text-left">
-            <span className="text-xs font-semibold text-[#111827]">{currentUser.name}</span>
-            <span className="text-[10px] text-[#6B7280]">
-              {ROLE_CONFIG[currentUser.role]?.name}
-            </span>
-          </div>
-          <ChevronDown className="w-4 h-4 text-[#6B7280]" />
+        <div className="relative">
+          <button
+            onClick={() => setShowProfileMenu(!showProfileMenu)}
+            className="flex items-center gap-2.5 pl-2 border-l border-[#E2E5EA] hover:opacity-90 focus:outline-none cursor-pointer"
+          >
+            <div className="w-8 h-8 rounded-full bg-[#1E3A5F] text-white flex items-center justify-center font-bold text-xs">
+              {currentUser.name ? currentUser.name.split(' ').map((n) => n[0]).join('') : 'US'}
+            </div>
+            <div className="hidden sm:flex flex-col text-left">
+              <span className="text-xs font-semibold text-[#111827]">{currentUser.name}</span>
+              <span className="text-[10px] text-[#6B7280]">
+                {ROLE_CONFIG[currentUser.role]?.name || currentUser.role}
+              </span>
+            </div>
+            <ChevronDown className="w-4 h-4 text-[#6B7280]" />
+          </button>
+
+          {showProfileMenu && (
+            <div className="absolute right-0 mt-2 w-56 bg-white rounded-lg border border-[#E2E5EA] shadow-md p-2 z-50 text-xs space-y-1">
+              <div className="px-3 py-2 border-b border-[#E2E5EA]">
+                <p className="font-bold text-[#111827]">{currentUser.name}</p>
+                <p className="text-[10px] text-[#6B7280]">{currentUser.email || 'Internal User'}</p>
+                <span className="inline-block mt-1 text-[9px] font-mono font-bold px-1.5 py-0.5 bg-slate-100 text-slate-800 rounded">
+                  {currentUser.role}
+                </span>
+              </div>
+
+              {onLogout && (
+                <button
+                  onClick={() => {
+                    setShowProfileMenu(false);
+                    onLogout();
+                  }}
+                  className="w-full px-3 py-2 text-left text-red-600 hover:bg-red-50 rounded flex items-center gap-2 font-semibold transition-colors"
+                >
+                  <LogOut className="w-4 h-4 text-red-600" />
+                  Sign Out
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </header>

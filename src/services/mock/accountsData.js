@@ -8,7 +8,7 @@ export const mockAccounts = [
     customerId: 'CUST-88392',
     accountType: 'COMMERCIAL_CHECKING',
     balance: 1450890.50,
-    currency: 'USD',
+    currency: 'INR',
     status: 'ACTIVE',
     openedDate: '2021-03-15',
   },

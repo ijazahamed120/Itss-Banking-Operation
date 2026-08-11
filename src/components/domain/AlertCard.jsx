@@ -8,7 +8,7 @@ export function AlertCard({
   alert = {
     id: 'ALT-1',
     title: 'High Velocity Transfer Spike',
-    description: 'Account ACC-99201482 initiated 4 wires within 2 hours totaling $1.2M.',
+    description: 'Account ACC-99201482 initiated 4 wires within 2 hours totaling ₹1.2 Crore.',
     severity: 'HIGH',
     timestamp: new Date().toISOString(),
   },

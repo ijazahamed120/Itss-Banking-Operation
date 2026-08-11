@@ -8,5 +8,5 @@ export const RISK_CONFIG = {
     HIGH_MAX: 84,
     CRITICAL_MIN: 85,
   },
-  defaultCurrency: 'USD',
+  defaultCurrency: 'INR',
 };
