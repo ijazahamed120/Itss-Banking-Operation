@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import {
   ShieldAlert,
@@ -33,10 +33,26 @@ export function TransactionListPage() {
   const [typeFilter, setTypeFilter] = useState('ALL'); // 'ALL' | 'DEBIT' | 'CREDIT'
   const [channelFilter, setChannelFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  const [actionStatusMap, setActionStatusMap] = useState({});
+  const [allTxns, setAllTxns] = useState([]);
 
-  // Total summary metrics
-  const allTxns = useMemo(() => getAllTransactions(), []);
-  const actionStatusMap = useMemo(() => getE1ActionStatusMap(), []);
+  // Load transactions and action status on mount
+  useEffect(() => {
+    const loadData = async () => {
+      try {
+        const txns = getAllTransactions();
+        setAllTxns(txns);
+        const statusMap = await getE1ActionStatusMap();
+        setActionStatusMap(statusMap);
+      } catch (err) {
+        console.error('Failed to load transactions:', err);
+        setAllTxns([]);
+        setActionStatusMap({});
+      }
+    };
+
+    loadData();
+  }, []);
   const suspiciousCount = useMemo(
     () => allTxns.filter((t) => t.is_suspicious === 'Y').length,
     [allTxns]

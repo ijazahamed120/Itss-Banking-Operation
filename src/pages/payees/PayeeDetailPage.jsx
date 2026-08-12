@@ -47,11 +47,43 @@ export function PayeeDetailPage() {
   const { user } = useAuth();
   const toast = useToast();
 
-  const payeeCase = getFirstTimePayeeCaseById(txnId);
-  const customer = payeeCase ? getCustomerById(payeeCase.customer_id) : null;
-  const account = payeeCase ? getAccountById(payeeCase.account_id) : null;
-  const customerHistory = payeeCase ? getCustomerTransactions(payeeCase.customer_id) : [];
-  const priorDebits = payeeCase ? getPriorDebitsToCounterparty(payeeCase) : [];
+  const [payeeCase, setPayeeCase] = useState(null);
+  const [customer, setCustomer] = useState(null);
+  const [account, setAccount] = useState(null);
+  const [customerHistory, setCustomerHistory] = useState([]);
+  const [priorDebits, setPriorDebits] = useState([]);
+  const [caseStatus, setCaseStatus] = useState('PENDING_REVIEW');
+
+  useEffect(() => {
+    const loadPayeeCase = async () => {
+      try {
+        const payee = await getFirstTimePayeeCaseById(txnId);
+        setPayeeCase(payee);
+        if (payee) {
+          const cust = getCustomerById(payee.customer_id);
+          setCustomer(cust);
+          const acct = getAccountById(payee.account_id);
+          setAccount(acct);
+          const history = getCustomerTransactions(payee.customer_id);
+          setCustomerHistory(history);
+          const priors = getPriorDebitsToCounterparty(payee);
+          setPriorDebits(priors);
+          setCaseStatus(payee.review_status || 'PENDING_REVIEW');
+        }
+      } catch (err) {
+        console.error('Failed to load payee case:', err);
+      }
+    };
+
+    loadPayeeCase();
+  }, [txnId]);
+
+  // Load AI note when payee case is available
+  useEffect(() => {
+    if (payeeCase) {
+      executeRegenerate();
+    }
+  }, [payeeCase?.txn_id]);
 
   const indicators = useMemo(() => derivePayeeRiskIndicators(payeeCase), [payeeCase]);
   const recommendedChecks = useMemo(
@@ -69,18 +101,10 @@ export function PayeeDetailPage() {
   const [isRegenerateConfirmOpen, setIsRegenerateConfirmOpen] = useState(false);
   const inFlightRef = useRef(false);
 
-  const [caseStatus, setCaseStatus] = useState(payeeCase?.review_status || 'PENDING_REVIEW');
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState(null);
 
   const canAct = user && hasPermission(user.role, PERMISSIONS.EXECUTE_CASE_ACTION);
-
-  useEffect(() => {
-    if (payeeCase) {
-      setCaseStatus(payeeCase.review_status || 'PENDING_REVIEW');
-      executeRegenerate();
-    }
-  }, [txnId]);
 
   const executeRegenerate = async () => {
     if (!payeeCase || inFlightRef.current) return;
@@ -131,24 +155,29 @@ export function PayeeDetailPage() {
     setIsConfirmOpen(true);
   };
 
-  const confirmAction = () => {
+  const confirmAction = async () => {
     if (!pendingAction || !payeeCase) return;
 
     const { actionName, newStatus } = pendingAction;
     const prevStatus = caseStatus;
-    updatePayeeReviewStatus(payeeCase.txn_id, newStatus);
-    setCaseStatus(newStatus);
-    setIsConfirmOpen(false);
+    try {
+      await updatePayeeReviewStatus(payeeCase.txn_id, newStatus);
+      setCaseStatus(newStatus);
+      setIsConfirmOpen(false);
 
-    recordAuditEvent({
-      txnId: payeeCase.txn_id,
-      action: `E4 Payee Review: ${actionName}`,
-      actingUser: user,
-      previousStatus: prevStatus,
-      newStatus,
-    });
+      await recordAuditEvent({
+        txnId: payeeCase.txn_id,
+        action: `E4 Payee Review: ${actionName}`,
+        actingUser: user,
+        previousStatus: prevStatus,
+        newStatus,
+      });
 
-    toast.success('Case Updated', `Action '${actionName}' recorded for ${payeeCase.txn_id}.`);
+      toast.success('Action Logged', `Payee review action '${actionName}' recorded in audit log.`);
+    } catch (err) {
+      console.error('Failed to record action:', err);
+      toast.error('Error', 'Failed to record your action. Please try again.');
+    }
   };
 
   if (!payeeCase) {

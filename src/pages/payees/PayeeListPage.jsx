@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import {
   UserCheck,
@@ -28,8 +28,25 @@ export function PayeeListPage() {
   const [channelFilter, setChannelFilter] = useState('ALL');
   const [reviewFilter, setReviewFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  const [allCases, setAllCases] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
 
-  const allCases = useMemo(() => getAllFirstTimePayeeCases(), []);
+  useEffect(() => {
+    const loadCases = async () => {
+      try {
+        setIsLoading(true);
+        const cases = await getAllFirstTimePayeeCases();
+        setAllCases(cases);
+      } catch (err) {
+        console.error('Failed to load payee cases:', err);
+        setAllCases([]);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    loadCases();
+  }, []);
   const suspiciousCount = useMemo(
     () => allCases.filter((t) => t.is_suspicious === 'Y').length,
     [allCases]

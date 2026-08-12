@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import {
   FileText,
@@ -32,9 +32,26 @@ export function LoanListPage() {
   const [decisionFilter, setDecisionFilter] = useState('ALL'); // 'ALL' | 'APPROVE' | 'REFER' | 'REJECT'
   const [productFilter, setProductFilter] = useState('ALL'); // 'ALL' | 'PERSONAL' | 'BUSINESS' | 'HOME'
   const [searchQuery, setSearchQuery] = useState('');
+  const [allLoans, setAllLoans] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
 
-  // Total Summary Metrics
-  const allLoans = getAllLoanApplications();
+  // Load all loans on mount
+  useEffect(() => {
+    const loadLoans = async () => {
+      try {
+        setIsLoading(true);
+        const loans = await getAllLoanApplications();
+        setAllLoans(loans);
+      } catch (err) {
+        console.error('Failed to load loans:', err);
+        setAllLoans([]);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    loadLoans();
+  }, []);
   const approvedCount = useMemo(
     () => allLoans.filter((l) => l.decision_label === 'APPROVE' || l.decision_label === 'APPROVED').length,
     [allLoans]

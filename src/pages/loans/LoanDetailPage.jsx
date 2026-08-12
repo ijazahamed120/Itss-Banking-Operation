@@ -42,9 +42,29 @@ export function LoanDetailPage() {
   const { user } = useAuth();
   const toast = useToast();
 
-  const application = getLoanApplicationById(id);
-  const customer = application ? getCustomerById(application.customer_id) : null;
-  const accounts = customer ? getCustomerAccounts(customer.customer_id) : [];
+  const [application, setApplication] = useState(null);
+  const [customer, setCustomer] = useState(null);
+  const [accounts, setAccounts] = useState([]);
+
+  useEffect(() => {
+    const loadApplication = async () => {
+      try {
+        const app = await getLoanApplicationById(id);
+        setApplication(app);
+        if (app) {
+          const cust = getCustomerById(app.customer_id);
+          setCustomer(cust);
+          const accts = cust ? getCustomerAccounts(cust.customer_id) : [];
+          setAccounts(accts);
+          setDecisionState(app.decision_label || 'REFER');
+        }
+      } catch (err) {
+        console.error('Failed to load loan application:', err);
+      }
+    };
+
+    loadApplication();
+  }, [id]);
 
   // AI Note state
   const [aiNote, setAiNote] = useState('');
@@ -58,7 +78,7 @@ export function LoanDetailPage() {
   const inFlightRef = useRef(false);
 
   // Decision State
-  const [decisionState, setDecisionState] = useState(application?.decision_label || 'REFER');
+  const [decisionState, setDecisionState] = useState('REFER');
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [pendingDecision, setPendingDecision] = useState(null);
 
@@ -120,7 +140,7 @@ export function LoanDetailPage() {
     setIsConfirmOpen(true);
   };
 
-  const confirmOfficerDecision = () => {
+  const confirmOfficerDecision = async () => {
     if (!pendingDecision || !application) return;
 
     let targetStatus = pendingDecision;
@@ -129,20 +149,25 @@ export function LoanDetailPage() {
     else if (pendingDecision === 'REJECT') targetStatus = 'REJECTED';
 
     const prevDecision = decisionState;
-    updateLoanDecision(application.application_id, targetStatus);
-    setDecisionState(targetStatus);
-    setIsConfirmOpen(false);
+    try {
+      await updateLoanDecision(application.application_id, targetStatus);
+      setDecisionState(targetStatus);
+      setIsConfirmOpen(false);
 
-    recordAuditEvent({
-      txnId: application.application_id,
-      action: `Loan Decision: ${targetStatus}`,
-      actingUser: user,
-      previousStatus: prevDecision,
-      newStatus: targetStatus,
-    });
+      await recordAuditEvent({
+        txnId: application.application_id,
+        action: `Loan Decision: ${targetStatus}`,
+        actingUser: user,
+        previousStatus: prevDecision,
+        newStatus: targetStatus,
+      });
 
-    toast.success('Decision Logged', `Human officer decision '${targetStatus}' recorded in audit log.`);
-    navigate('/loans');
+      toast.success('Decision Logged', `Human officer decision '${targetStatus}' recorded in audit log.`);
+      navigate('/loans');
+    } catch (err) {
+      console.error('Failed to record decision:', err);
+      toast.error('Error', 'Failed to record your decision. Please try again.');
+    }
   };
 
   if (!application) {

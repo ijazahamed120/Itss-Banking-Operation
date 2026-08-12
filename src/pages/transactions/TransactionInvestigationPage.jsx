@@ -72,10 +72,36 @@ export function TransactionInvestigationPage() {
   const { user } = useAuth();
   const toast = useToast();
 
-  const transaction = getTransactionById(id);
-  const customer = transaction ? getCustomerById(transaction.customer_id) : null;
-  const account = transaction ? getAccountById(transaction.account_id) : null;
-  const customerHistory = transaction ? getCustomerTransactions(transaction.customer_id) : [];
+  const [transaction, setTransaction] = useState(null);
+  const [customer, setCustomer] = useState(null);
+  const [account, setAccount] = useState(null);
+  const [customerHistory, setCustomerHistory] = useState([]);
+  const [caseStatus, setCaseStatus] = useState('NORMAL');
+  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+  const [pendingAction, setPendingAction] = useState(null);
+
+  useEffect(() => {
+    const loadTransaction = async () => {
+      try {
+        const txn = getTransactionById(id);
+        setTransaction(txn);
+        if (txn) {
+          const cust = getCustomerById(txn.customer_id);
+          setCustomer(cust);
+          const acct = getAccountById(txn.account_id);
+          setAccount(acct);
+          const history = getCustomerTransactions(txn.customer_id);
+          setCustomerHistory(history);
+          const status = await resolveE1CaseStatus(txn);
+          setCaseStatus(status);
+        }
+      } catch (err) {
+        console.error('Failed to load transaction:', err);
+      }
+    };
+
+    loadTransaction();
+  }, [id]);
 
   // Derived Risk Indicators & Recommended Checks
   const indicators = useMemo(() => deriveRiskIndicators(transaction), [transaction]);
@@ -92,25 +118,15 @@ export function TransactionInvestigationPage() {
   const [isRegenerateConfirmOpen, setIsRegenerateConfirmOpen] = useState(false);
   const inFlightRef = useRef(false);
 
-  // Case Status — restored from E1 audit log persistence
-  const [caseStatus, setCaseStatus] = useState(() => resolveE1CaseStatus(transaction));
-  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
-  const [pendingAction, setPendingAction] = useState(null);
-
   // Check RBAC permission for executing case actions
   const canAct = user && hasPermission(user.role, PERMISSIONS.EXECUTE_CASE_ACTION);
 
-  // Sync persisted case status when navigating between transactions
-  useEffect(() => {
-    setCaseStatus(resolveE1CaseStatus(transaction));
-  }, [id, transaction]);
-
-  // Load AI Note automatically on mount
+  // Load AI Note automatically when transaction is available
   useEffect(() => {
     if (transaction) {
       executeRegenerate();
     }
-  }, [id]);
+  }, [transaction?.txn_id]);
 
   const executeRegenerate = async () => {
     if (!transaction || inFlightRef.current) return;
@@ -162,29 +178,29 @@ export function TransactionInvestigationPage() {
     setIsConfirmOpen(true);
   };
 
-  const confirmAction = () => {
+  const confirmAction = async () => {
     if (!pendingAction || !transaction) return;
 
     const { actionName, newStatus } = pendingAction;
     const prevStatus = caseStatus;
 
-    // Persist via existing E1 audit architecture (source of truth for action status)
-    recordAuditEvent({
-      txnId: transaction.txn_id,
-      action: actionName,
-      actingUser: user,
-      previousStatus: prevStatus,
-      newStatus: newStatus,
-    });
+    try {
+      // Persist via existing E1 audit architecture (source of truth for action status)
+      await recordAuditEvent({
+        txnId: transaction.txn_id,
+        action: actionName,
+        actingUser: user,
+        previousStatus: prevStatus,
+        newStatus: newStatus,
+      });
 
-    setCaseStatus(newStatus);
-    setPendingAction(null);
-    setIsConfirmOpen(false);
-
-    toast.success(
-      'Case Updated',
-      `${actionName} recorded for ${transaction.txn_id}. Officer action status is now ${newStatus}.`
-    );
+      setCaseStatus(newStatus);
+      setIsConfirmOpen(false);
+      toast.success('Action Logged', `Transaction investigation action '${actionName}' recorded in audit log.`);
+    } catch (err) {
+      console.error('Failed to record action:', err);
+      toast.error('Error', 'Failed to record your action. Please try again.');
+    }
   };
 
   if (!transaction) {

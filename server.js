@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { generateAIResponse, hasAnyAiProviderConfigured, sendAiError } from './server/aiProvider.js';
 import { connectMongo } from './server/db/connect.js';
+import { AuditEvent, LoanDecision, PayeeReview } from './server/db/index.js';
 import {
   buildSessionCookie,
   clearSessionCookie,
@@ -185,6 +186,208 @@ const server = http.createServer(async (req, res) => {
       console.error('[Backend API] /api/auth/logout error:', err);
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'SERVER_ERROR', message: 'Unable to sign out at this time.' }));
+    }
+    return;
+  }
+
+  // E1 AUDIT EVENTS ENDPOINTS
+  if (req.method === 'POST' && req.url === '/api/e1/actions') {
+    try {
+      await connectMongo();
+      const sessionData = await getSessionFromRequest(req);
+      if (!sessionData || !sessionData.user) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'UNAUTHORIZED' }));
+        return;
+      }
+
+      const body = await parseJsonBody(req);
+      const { txnId, action, previousStatus, newStatus } = body;
+
+      if (!txnId || !action || !newStatus) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'MISSING_FIELDS' }));
+        return;
+      }
+
+      const auditEvent = await AuditEvent.create({
+        workflow: 'E1_SUSPICIOUS_TRANSFERS',
+        entityType: 'TRANSACTION',
+        entityId: String(txnId).toUpperCase(),
+        action,
+        actingUserId: sessionData.user._id,
+        actingUserName: sessionData.user.name,
+        actingUserEmail: sessionData.user.email,
+        actingUserRole: sessionData.user.role,
+        previousStatus: previousStatus || null,
+        newStatus,
+      });
+
+      res.writeHead(201, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ event: auditEvent }));
+    } catch (err) {
+      console.error('[Backend API] /api/e1/actions error:', err);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'SERVER_ERROR' }));
+    }
+    return;
+  }
+
+  if (req.method === 'GET' && req.url.startsWith('/api/e1/actions')) {
+    try {
+      await connectMongo();
+      const sessionData = await getSessionFromRequest(req);
+      if (!sessionData || !sessionData.user) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'UNAUTHORIZED' }));
+        return;
+      }
+
+      const events = await AuditEvent.find({ workflow: 'E1_SUSPICIOUS_TRANSFERS' })
+        .sort({ createdAt: -1 })
+        .lean();
+
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ events }));
+    } catch (err) {
+      console.error('[Backend API] /api/e1/actions error:', err);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'SERVER_ERROR' }));
+    }
+    return;
+  }
+
+  // E3 LOAN DECISIONS ENDPOINTS
+  if (req.method === 'POST' && req.url === '/api/e3/decisions') {
+    try {
+      await connectMongo();
+      const sessionData = await getSessionFromRequest(req);
+      if (!sessionData || !sessionData.user) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'UNAUTHORIZED' }));
+        return;
+      }
+
+      const body = await parseJsonBody(req);
+      const { applicationId, decision } = body;
+
+      if (!applicationId || !decision) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'MISSING_FIELDS' }));
+        return;
+      }
+
+      const updated = await LoanDecision.findOneAndUpdate(
+        { applicationId: String(applicationId).toUpperCase() },
+        {
+          applicationId: String(applicationId).toUpperCase(),
+          decision,
+          decidedByUserId: sessionData.user._id,
+          decidedByUserName: sessionData.user.name,
+        },
+        { upsert: true, new: true }
+      );
+
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ decision: updated }));
+    } catch (err) {
+      console.error('[Backend API] /api/e3/decisions error:', err);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'SERVER_ERROR' }));
+    }
+    return;
+  }
+
+  if (req.method === 'GET' && req.url.startsWith('/api/e3/decisions')) {
+    try {
+      await connectMongo();
+      const sessionData = await getSessionFromRequest(req);
+      if (!sessionData || !sessionData.user) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'UNAUTHORIZED' }));
+        return;
+      }
+
+      const decisions = await LoanDecision.find({}).lean();
+      const decisionMap = {};
+      decisions.forEach((d) => {
+        decisionMap[d.applicationId] = d.decision;
+      });
+
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ decisions: decisionMap }));
+    } catch (err) {
+      console.error('[Backend API] /api/e3/decisions error:', err);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'SERVER_ERROR' }));
+    }
+    return;
+  }
+
+  // E4 PAYEE REVIEWS ENDPOINTS
+  if (req.method === 'POST' && req.url === '/api/e4/reviews') {
+    try {
+      await connectMongo();
+      const sessionData = await getSessionFromRequest(req);
+      if (!sessionData || !sessionData.user) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'UNAUTHORIZED' }));
+        return;
+      }
+
+      const body = await parseJsonBody(req);
+      const { transactionId, reviewStatus } = body;
+
+      if (!transactionId || !reviewStatus) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'MISSING_FIELDS' }));
+        return;
+      }
+
+      const updated = await PayeeReview.findOneAndUpdate(
+        { transactionId: String(transactionId).toUpperCase() },
+        {
+          transactionId: String(transactionId).toUpperCase(),
+          reviewStatus,
+          reviewedByUserId: sessionData.user._id,
+          reviewedAt: new Date(),
+          updatedAt: new Date(),
+        },
+        { upsert: true, new: true }
+      );
+
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ review: updated }));
+    } catch (err) {
+      console.error('[Backend API] /api/e4/reviews error:', err);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'SERVER_ERROR' }));
+    }
+    return;
+  }
+
+  if (req.method === 'GET' && req.url.startsWith('/api/e4/reviews')) {
+    try {
+      await connectMongo();
+      const sessionData = await getSessionFromRequest(req);
+      if (!sessionData || !sessionData.user) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'UNAUTHORIZED' }));
+        return;
+      }
+
+      const reviews = await PayeeReview.find({}).lean();
+      const reviewMap = {};
+      reviews.forEach((r) => {
+        reviewMap[r.transactionId] = r.reviewStatus;
+      });
+
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ reviews: reviewMap }));
+    } catch (err) {
+      console.error('[Backend API] /api/e4/reviews error:', err);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'SERVER_ERROR' }));
     }
     return;
   }

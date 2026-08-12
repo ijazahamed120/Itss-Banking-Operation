@@ -1,45 +1,68 @@
 import { TRANSACTIONS_DATA, CUSTOMERS_DATA, ACCOUNTS_DATA, LOAN_APPLICATIONS_DATA } from './datasetStore.js';
+import { e3Api } from '../api/e3Api.js';
+import { e4Api } from '../api/e4Api.js';
 
-const LOAN_DECISIONS_KEY = 'itss_e3_loan_decisions';
+let cachedLoanDecisions = {};
+let cachedPayeeReviews = {};
+let decisionsLoadedAt = 0;
+let reviewsLoadedAt = 0;
+const CACHE_TTL_MS = 30000; // 30 second cache
 
-function getStoredDecisions() {
-  try {
-    const raw = localStorage.getItem(LOAN_DECISIONS_KEY);
-    return raw ? JSON.parse(raw) : {};
-  } catch (e) {
-    console.warn('Failed to load loan decisions from localStorage:', e);
-    return {};
+/**
+ * Ensure cached loan decisions are fresh
+ */
+async function ensureCachedDecisions() {
+  const now = Date.now();
+  if (Object.keys(cachedLoanDecisions).length === 0 || now - decisionsLoadedAt > CACHE_TTL_MS) {
+    try {
+      cachedLoanDecisions = await e3Api.getDecisions();
+      decisionsLoadedAt = now;
+    } catch (err) {
+      console.warn('Failed to load E3 loan decisions from backend:', err);
+      cachedLoanDecisions = {};
+    }
   }
+  return cachedLoanDecisions;
 }
 
-function saveStoredDecisions(decisions) {
-  try {
-    localStorage.setItem(LOAN_DECISIONS_KEY, JSON.stringify(decisions));
-  } catch (e) {
-    console.warn('Failed to save loan decision to localStorage:', e);
+/**
+ * Ensure cached payee reviews are fresh
+ */
+async function ensureCachedReviews() {
+  const now = Date.now();
+  if (Object.keys(cachedPayeeReviews).length === 0 || now - reviewsLoadedAt > CACHE_TTL_MS) {
+    try {
+      cachedPayeeReviews = await e4Api.getReviews();
+      reviewsLoadedAt = now;
+    } catch (err) {
+      console.warn('Failed to load E4 payee reviews from backend:', err);
+      cachedPayeeReviews = {};
+    }
   }
+  return cachedPayeeReviews;
 }
 
 /**
  * Update and persist loan application decision
  * @param {string} appId
  * @param {string} status - 'APPROVED' | 'REFER_FOR_REVIEW' | 'REJECTED'
- * @returns {object|null}
+ * @returns {Promise<object|null>}
  */
-export function updateLoanDecision(appId, status) {
+export async function updateLoanDecision(appId, status) {
   if (!appId) return null;
   const targetId = String(appId).trim().toUpperCase();
 
-  const decisions = getStoredDecisions();
-  decisions[targetId] = status;
-  saveStoredDecisions(decisions);
-
-  const item = LOAN_APPLICATIONS_DATA.find((l) => String(l.application_id).toUpperCase() === targetId);
-  if (item) {
-    item.decision_label = status;
+  try {
+    await e3Api.updateDecision({
+      applicationId: targetId,
+      decision: status,
+    });
+    decisionsLoadedAt = 0; // Invalidate cache
+    return getLoanApplicationById(targetId);
+  } catch (err) {
+    console.error('Failed to update loan decision:', err);
+    throw err;
   }
-
-  return getLoanApplicationById(targetId);
 }
 
 /**
@@ -68,10 +91,10 @@ export function getAllAccounts() {
 
 /**
  * Get all loan applications with persisted decisions merged
- * @returns {Array<object>}
+ * @returns {Promise<Array<object>>}
  */
-export function getAllLoanApplications() {
-  const decisions = getStoredDecisions();
+export async function getAllLoanApplications() {
+  const decisions = await ensureCachedDecisions();
   return (LOAN_APPLICATIONS_DATA || []).map((loan) => {
     const appId = String(loan.application_id).toUpperCase();
     if (decisions[appId]) {
@@ -84,15 +107,15 @@ export function getAllLoanApplications() {
 /**
  * Find loan application by application_id
  * @param {string} appId
- * @returns {object|null}
+ * @returns {Promise<object|null>}
  */
-export function getLoanApplicationById(appId) {
+export async function getLoanApplicationById(appId) {
   if (!appId || !LOAN_APPLICATIONS_DATA) return null;
   const targetId = String(appId).trim().toUpperCase();
   const loan = LOAN_APPLICATIONS_DATA.find((l) => String(l.application_id).toUpperCase() === targetId);
   if (!loan) return null;
 
-  const decisions = getStoredDecisions();
+  const decisions = await ensureCachedDecisions();
   if (decisions[targetId]) {
     return { ...loan, decision_label: decisions[targetId] };
   }
@@ -106,15 +129,15 @@ export function getLoanApplicationById(appId) {
  * @param {string} [params.productType] - 'ALL' | 'PERSONAL' | 'BUSINESS' | 'HOME'
  * @param {string} [params.purposeType] - 'ALL' | specific purpose
  * @param {string} [params.searchQuery] - Search text (matches application_id, customer_id, customer name)
- * @returns {Array<object>}
+ * @returns {Promise<Array<object>>}
  */
-export function filterLoanApplications({
+export async function filterLoanApplications({
   decisionStatus = 'ALL',
   productType = 'ALL',
   purposeType = 'ALL',
   searchQuery = '',
 } = {}) {
-  let result = getAllLoanApplications();
+  let result = await getAllLoanApplications();
 
   if (decisionStatus && decisionStatus !== 'ALL') {
     result = result.filter((l) => {
@@ -316,26 +339,6 @@ export function filterCustomers({
   return result;
 }
 
-const PAYEE_REVIEW_KEY = 'itss_e4_payee_reviews';
-
-function getStoredPayeeReviews() {
-  try {
-    const raw = localStorage.getItem(PAYEE_REVIEW_KEY);
-    return raw ? JSON.parse(raw) : {};
-  } catch (e) {
-    console.warn('Failed to load E4 payee reviews from localStorage:', e);
-    return {};
-  }
-}
-
-function saveStoredPayeeReviews(reviews) {
-  try {
-    localStorage.setItem(PAYEE_REVIEW_KEY, JSON.stringify(reviews));
-  } catch (e) {
-    console.warn('Failed to save E4 payee review to localStorage:', e);
-  }
-}
-
 /**
  * Chronological comparator for ledger ordering: txn_date then txn_id
  * @param {object} a
@@ -374,10 +377,10 @@ export function isFirstTimePayeeDebit(transaction) {
 /**
  * Get all first-time payee DEBIT cases derived from the company ledger.
  * Payee identity = transactions.counterparty (there is no payees.csv).
- * @returns {Array<object>}
+ * @returns {Promise<Array<object>>}
  */
-export function getAllFirstTimePayeeCases() {
-  const reviews = getStoredPayeeReviews();
+export async function getAllFirstTimePayeeCases() {
+  const reviews = await ensureCachedReviews();
 
   return TRANSACTIONS_DATA.filter((t) => isFirstTimePayeeDebit(t))
     .slice()
@@ -395,15 +398,15 @@ export function getAllFirstTimePayeeCases() {
 /**
  * Get a first-time payee case by txn_id (must be a first-time DEBIT).
  * @param {string} txnId
- * @returns {object|null}
+ * @returns {Promise<object|null>}
  */
-export function getFirstTimePayeeCaseById(txnId) {
+export async function getFirstTimePayeeCaseById(txnId) {
   if (!txnId) return null;
   const targetId = String(txnId).trim().toUpperCase();
   const txn = TRANSACTIONS_DATA.find((t) => String(t.txn_id).toUpperCase() === targetId);
   if (!txn || !isFirstTimePayeeDebit(txn)) return null;
 
-  const reviews = getStoredPayeeReviews();
+  const reviews = await ensureCachedReviews();
   return {
     ...txn,
     is_first_time_payee: true,
@@ -415,15 +418,23 @@ export function getFirstTimePayeeCaseById(txnId) {
  * Persist human review status for an E4 first-time payee case.
  * @param {string} txnId
  * @param {string} status
- * @returns {object|null}
+ * @returns {Promise<object|null>}
  */
-export function updatePayeeReviewStatus(txnId, status) {
+export async function updatePayeeReviewStatus(txnId, status) {
   if (!txnId || !status) return null;
   const targetId = String(txnId).trim().toUpperCase();
-  const reviews = getStoredPayeeReviews();
-  reviews[targetId] = status;
-  saveStoredPayeeReviews(reviews);
-  return getFirstTimePayeeCaseById(targetId);
+
+  try {
+    await e4Api.updateReview({
+      transactionId: targetId,
+      reviewStatus: status,
+    });
+    reviewsLoadedAt = 0; // Invalidate cache
+    return getFirstTimePayeeCaseById(targetId);
+  } catch (err) {
+    console.error('Failed to update payee review:', err);
+    throw err;
+  }
 }
 
 /**
@@ -451,15 +462,15 @@ export function getPriorDebitsToCounterparty(transaction) {
  * @param {string} [params.channel] - 'ALL' | channel code
  * @param {string} [params.reviewStatus] - 'ALL' | 'PENDING_REVIEW' | 'REVIEWED' | 'CLEARED' | 'HELD' | 'ESCALATED'
  * @param {string} [params.searchQuery]
- * @returns {Array<object>}
+ * @returns {Promise<Array<object>>}
  */
-export function filterFirstTimePayeeCases({
+export async function filterFirstTimePayeeCases({
   status = 'ALL',
   channel = 'ALL',
   reviewStatus = 'ALL',
   searchQuery = '',
 } = {}) {
-  let result = getAllFirstTimePayeeCases();
+  let result = await getAllFirstTimePayeeCases();
 
   if (status === 'SUSPICIOUS_ONLY') {
     result = result.filter((t) => t.is_suspicious === 'Y');
