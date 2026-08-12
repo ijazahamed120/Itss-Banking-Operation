@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   User,
@@ -48,7 +48,10 @@ export function CustomerDetailPage() {
   const [isEdited, setIsEdited] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [apiError, setApiError] = useState(null);
+  const [aiProvider, setAiProvider] = useState(null);
+  const [aiFallback, setAiFallback] = useState(false);
   const [isRegenerateConfirmOpen, setIsRegenerateConfirmOpen] = useState(false);
+  const inFlightRef = useRef(false);
 
   // Load AI Summary on mount
   useEffect(() => {
@@ -58,9 +61,12 @@ export function CustomerDetailPage() {
   }, [id]);
 
   const executeRegenerate = async () => {
-    if (!customer) return;
+    if (!customer || inFlightRef.current) return;
+    inFlightRef.current = true;
     setIsLoading(true);
     setApiError(null);
+    setAiProvider(null);
+    setAiFallback(false);
     setIsRegenerateConfirmOpen(false);
 
     try {
@@ -68,14 +74,18 @@ export function CustomerDetailPage() {
       setKycSummary(res.content);
       setInitialGeneratedSummary(res.content);
       setIsEdited(false);
+      setAiProvider(res.provider || null);
+      setAiFallback(Boolean(res.fallback));
     } catch (err) {
       setApiError(err.message || 'Failed to generate AI KYC summary. Please retry.');
     } finally {
       setIsLoading(false);
+      inFlightRef.current = false;
     }
   };
 
   const handleRegenerateClick = () => {
+    if (isLoading || inFlightRef.current) return;
     if (isEdited) {
       setIsRegenerateConfirmOpen(true);
     } else {
@@ -328,9 +338,17 @@ export function CustomerDetailPage() {
                 </h3>
               </div>
 
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-[10px] font-bold bg-teal-50 text-[#0F766E] border border-teal-200">
-                AI-Assisted &bull; Review Required
-              </span>
+              <div className="flex flex-col items-end gap-1">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-[10px] font-bold bg-teal-50 text-[#0F766E] border border-teal-200">
+                  AI-Assisted &bull; Review Required
+                </span>
+                {aiProvider && !isLoading && !apiError && (
+                  <span className="text-[10px] text-[#64748B]">
+                    Provider: {aiProvider}
+                    {aiFallback ? ' · Fallback provider used' : ''}
+                  </span>
+                )}
+              </div>
             </div>
 
             {/* Disclaimer Banner */}
@@ -350,7 +368,7 @@ export function CustomerDetailPage() {
             ) : apiError ? (
               <div className="p-4 bg-red-50 border border-red-200 rounded-xl text-xs text-red-800 space-y-3">
                 <p className="font-semibold leading-relaxed">{apiError}</p>
-                <Button variant="secondary" size="sm" onClick={executeRegenerate} className="text-xs font-bold">
+                <Button variant="secondary" size="sm" onClick={executeRegenerate} disabled={isLoading} className="text-xs font-bold">
                   Retry Generation
                 </Button>
               </div>
@@ -387,7 +405,7 @@ export function CustomerDetailPage() {
                       <Copy className="w-3.5 h-3.5 mr-1" /> Copy Summary
                     </Button>
 
-                    <Button variant="teal" size="sm" onClick={handleRegenerateClick} className="text-xs py-1 px-2.5 font-bold">
+                    <Button variant="teal" size="sm" onClick={handleRegenerateClick} disabled={isLoading} className="text-xs py-1 px-2.5 font-bold">
                       <RefreshCw className="w-3.5 h-3.5 mr-1" /> Regenerate
                     </Button>
                   </div>
@@ -422,6 +440,7 @@ export function CustomerDetailPage() {
         isOpen={isRegenerateConfirmOpen}
         onClose={() => setIsRegenerateConfirmOpen(false)}
         onConfirm={executeRegenerate}
+        isLoading={isLoading}
         title="Regenerate AI KYC Summary?"
         message="Your current edits will be replaced by a newly generated AI draft."
         confirmText="Regenerate"

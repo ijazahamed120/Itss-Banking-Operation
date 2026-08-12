@@ -16,7 +16,7 @@ export function Header({
   const navTabs = [
     { label: 'Overview', path: '/' },
     { label: 'Operations', path: '/transactions' },
-    { label: 'Risk & Compliance', path: '/reports' },
+    { label: 'Risk & Compliance', path: '/risk-compliance' },
     { label: 'Customers', path: '/customers' },
     { label: 'Reports', path: '/reports' },
   ];

@@ -1,18 +1,23 @@
-import { mockPayees } from '../mock/payeesData.js';
+import {
+  getAllFirstTimePayeeCases,
+  getFirstTimePayeeCaseById,
+  filterFirstTimePayeeCases,
+} from '../data/csvLoader.js';
 
+/**
+ * E4 Payees API — derived from transactions.csv (counterparty = payee).
+ * Does not use mock/payeesData.js as source of truth.
+ */
 export const payeesApi = {
-  async getPayees() {
-    return new Promise((resolve) => {
-      setTimeout(() => resolve([...mockPayees]), 200);
-    });
+  async getPayees(filters = {}) {
+    return filterFirstTimePayeeCases(filters);
   },
 
-  async getPayeeById(id) {
-    return new Promise((resolve) => {
-      setTimeout(() => {
-        const payee = mockPayees.find((p) => p.payeeId === id);
-        resolve(payee || null);
-      }, 150);
-    });
+  async getAllFirstTimeCases() {
+    return getAllFirstTimePayeeCases();
+  },
+
+  async getPayeeByTxnId(txnId) {
+    return getFirstTimePayeeCaseById(txnId);
   },
 };

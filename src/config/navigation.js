@@ -55,7 +55,12 @@ export const NAVIGATION_ITEMS = [
     label: 'Audit & Reports',
     icon: FileBarChart2,
     path: '/reports',
-    roles: [USER_ROLES.ADMIN, USER_ROLES.AUDITOR],
+    roles: [
+      USER_ROLES.ADMIN,
+      USER_ROLES.COMPLIANCE_OFFICER,
+      USER_ROLES.RISK_ANALYST,
+      USER_ROLES.AUDITOR,
+    ],
   },
   {
     id: 'settings',

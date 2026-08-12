@@ -16,7 +16,8 @@ export function AppLayout({ children }) {
   const isOperationalPage =
     location.pathname.startsWith('/transactions') ||
     location.pathname.startsWith('/customers') ||
-    location.pathname.startsWith('/loans');
+    location.pathname.startsWith('/loans') ||
+    location.pathname.startsWith('/payees');
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col font-sans">
@@ -62,6 +63,17 @@ export function AppLayout({ children }) {
                 }`}
               >
                 E3 Loan Decisions
+              </button>
+              <span className="text-slate-600">&bull;</span>
+              <button
+                onClick={() => navigate('/payees')}
+                className={`px-2.5 py-1 rounded font-bold transition-all cursor-pointer ${
+                  location.pathname.startsWith('/payees')
+                    ? 'bg-white/20 text-white'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                E4 Payee Risk Notes
               </button>
             </div>
           </div>

@@ -16,6 +16,7 @@ import {
   filterTransactions,
   getCustomerById,
 } from '../../services/data/csvLoader.js';
+import { getE1ActionStatusMap } from '../../services/audit/auditService.js';
 import { formatCurrency } from '../../utils/formatCurrency.js';
 import { formatDate } from '../../utils/formatters.js';
 import { Card } from '../../components/ui/Card.jsx';
@@ -35,6 +36,7 @@ export function TransactionListPage() {
 
   // Total summary metrics
   const allTxns = useMemo(() => getAllTransactions(), []);
+  const actionStatusMap = useMemo(() => getE1ActionStatusMap(), []);
   const suspiciousCount = useMemo(
     () => allTxns.filter((t) => t.is_suspicious === 'Y').length,
     [allTxns]
@@ -45,15 +47,57 @@ export function TransactionListPage() {
     [allTxns]
   );
 
-  // Filtered dataset
+  // Filtered dataset with E1 officer action status from audit persistence
   const filteredData = useMemo(() => {
     return filterTransactions({
       status: statusFilter,
       type: typeFilter,
       channel: channelFilter,
       searchQuery: searchQuery,
-    });
-  }, [statusFilter, typeFilter, channelFilter, searchQuery]);
+    }).map((t) => ({
+      ...t,
+      officer_action_status: actionStatusMap[String(t.txn_id).toUpperCase()] || null,
+    }));
+  }, [statusFilter, typeFilter, channelFilter, searchQuery, actionStatusMap]);
+
+  const renderActionStatus = (status) => {
+    if (!status) {
+      return <span className="text-[10px] text-[#94A3B8] font-semibold">—</span>;
+    }
+    if (status === 'ESCALATED') {
+      return (
+        <span className="inline-flex items-center px-2.5 py-0.5 text-[10px] font-extrabold bg-red-50 text-red-800 border border-red-200 rounded-md uppercase">
+          Escalated
+        </span>
+      );
+    }
+    if (status === 'REVIEWED') {
+      return (
+        <span className="inline-flex items-center px-2.5 py-0.5 text-[10px] font-extrabold bg-slate-100 text-slate-800 border border-slate-200 rounded-md uppercase">
+          Reviewed
+        </span>
+      );
+    }
+    if (status === 'CLEARED') {
+      return (
+        <span className="inline-flex items-center px-2.5 py-0.5 text-[10px] font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-md uppercase">
+          Cleared
+        </span>
+      );
+    }
+    if (status === 'REFERRED') {
+      return (
+        <span className="inline-flex items-center px-2.5 py-0.5 text-[10px] font-extrabold bg-amber-50 text-amber-800 border border-amber-200 rounded-md uppercase">
+          Referred
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center px-2.5 py-0.5 text-[10px] font-extrabold bg-slate-50 text-slate-700 border border-slate-200 rounded-md uppercase">
+        {status}
+      </span>
+    );
+  };
 
   // Institutional Table Columns
   const columns = [
@@ -139,6 +183,11 @@ export function TransactionListPage() {
           </span>
         )
       ),
+    },
+    {
+      header: 'Officer Action',
+      key: 'officer_action_status',
+      render: (val) => renderActionStatus(val),
     },
     {
       header: 'Action',

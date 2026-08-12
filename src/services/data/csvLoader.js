@@ -1,8 +1,46 @@
 import { TRANSACTIONS_DATA, CUSTOMERS_DATA, ACCOUNTS_DATA, LOAN_APPLICATIONS_DATA } from './datasetStore.js';
 
+const LOAN_DECISIONS_KEY = 'itss_e3_loan_decisions';
+
+function getStoredDecisions() {
+  try {
+    const raw = localStorage.getItem(LOAN_DECISIONS_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch (e) {
+    console.warn('Failed to load loan decisions from localStorage:', e);
+    return {};
+  }
+}
+
+function saveStoredDecisions(decisions) {
+  try {
+    localStorage.setItem(LOAN_DECISIONS_KEY, JSON.stringify(decisions));
+  } catch (e) {
+    console.warn('Failed to save loan decision to localStorage:', e);
+  }
+}
+
 /**
- * Data Service Layer for ITSS Company Datasets
+ * Update and persist loan application decision
+ * @param {string} appId
+ * @param {string} status - 'APPROVED' | 'REFER_FOR_REVIEW' | 'REJECTED'
+ * @returns {object|null}
  */
+export function updateLoanDecision(appId, status) {
+  if (!appId) return null;
+  const targetId = String(appId).trim().toUpperCase();
+
+  const decisions = getStoredDecisions();
+  decisions[targetId] = status;
+  saveStoredDecisions(decisions);
+
+  const item = LOAN_APPLICATIONS_DATA.find((l) => String(l.application_id).toUpperCase() === targetId);
+  if (item) {
+    item.decision_label = status;
+  }
+
+  return getLoanApplicationById(targetId);
+}
 
 /**
  * Get all transactions
@@ -29,11 +67,18 @@ export function getAllAccounts() {
 }
 
 /**
- * Get all loan applications
+ * Get all loan applications with persisted decisions merged
  * @returns {Array<object>}
  */
 export function getAllLoanApplications() {
-  return LOAN_APPLICATIONS_DATA || [];
+  const decisions = getStoredDecisions();
+  return (LOAN_APPLICATIONS_DATA || []).map((loan) => {
+    const appId = String(loan.application_id).toUpperCase();
+    if (decisions[appId]) {
+      return { ...loan, decision_label: decisions[appId] };
+    }
+    return loan;
+  });
 }
 
 /**
@@ -44,13 +89,20 @@ export function getAllLoanApplications() {
 export function getLoanApplicationById(appId) {
   if (!appId || !LOAN_APPLICATIONS_DATA) return null;
   const targetId = String(appId).trim().toUpperCase();
-  return LOAN_APPLICATIONS_DATA.find((l) => String(l.application_id).toUpperCase() === targetId) || null;
+  const loan = LOAN_APPLICATIONS_DATA.find((l) => String(l.application_id).toUpperCase() === targetId);
+  if (!loan) return null;
+
+  const decisions = getStoredDecisions();
+  if (decisions[targetId]) {
+    return { ...loan, decision_label: decisions[targetId] };
+  }
+  return loan;
 }
 
 /**
  * Filter loan applications based on status, product, purpose, or search query
  * @param {object} params
- * @param {string} [params.decisionStatus] - 'ALL' | 'APPROVE' | 'REJECT' | 'REFER'
+ * @param {string} [params.decisionStatus] - 'ALL' | 'APPROVE' | 'APPROVED' | 'REJECT' | 'REJECTED' | 'REFER' | 'REFER_FOR_REVIEW'
  * @param {string} [params.productType] - 'ALL' | 'PERSONAL' | 'BUSINESS' | 'HOME'
  * @param {string} [params.purposeType] - 'ALL' | specific purpose
  * @param {string} [params.searchQuery] - Search text (matches application_id, customer_id, customer name)
@@ -62,10 +114,22 @@ export function filterLoanApplications({
   purposeType = 'ALL',
   searchQuery = '',
 } = {}) {
-  let result = LOAN_APPLICATIONS_DATA || [];
+  let result = getAllLoanApplications();
 
   if (decisionStatus && decisionStatus !== 'ALL') {
-    result = result.filter((l) => l.decision_label === decisionStatus);
+    result = result.filter((l) => {
+      const status = l.decision_label;
+      if (decisionStatus === 'APPROVE' || decisionStatus === 'APPROVED') {
+        return status === 'APPROVE' || status === 'APPROVED';
+      }
+      if (decisionStatus === 'REFER' || decisionStatus === 'REFER_FOR_REVIEW') {
+        return status === 'REFER' || status === 'REFER_FOR_REVIEW';
+      }
+      if (decisionStatus === 'REJECT' || decisionStatus === 'REJECTED') {
+        return status === 'REJECT' || status === 'REJECTED';
+      }
+      return status === decisionStatus;
+    });
   }
 
   if (productType && productType !== 'ALL') {
@@ -245,6 +309,184 @@ export function filterCustomers({
         String(c.name_1 || '').toLowerCase().includes(q) ||
         String(c.mnemonic || '').toLowerCase().includes(q) ||
         String(c.town_country || '').toLowerCase().includes(q)
+      );
+    });
+  }
+
+  return result;
+}
+
+const PAYEE_REVIEW_KEY = 'itss_e4_payee_reviews';
+
+function getStoredPayeeReviews() {
+  try {
+    const raw = localStorage.getItem(PAYEE_REVIEW_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch (e) {
+    console.warn('Failed to load E4 payee reviews from localStorage:', e);
+    return {};
+  }
+}
+
+function saveStoredPayeeReviews(reviews) {
+  try {
+    localStorage.setItem(PAYEE_REVIEW_KEY, JSON.stringify(reviews));
+  } catch (e) {
+    console.warn('Failed to save E4 payee review to localStorage:', e);
+  }
+}
+
+/**
+ * Chronological comparator for ledger ordering: txn_date then txn_id
+ * @param {object} a
+ * @param {object} b
+ * @returns {number}
+ */
+function compareTxnChronology(a, b) {
+  const dateCmp = String(a.txn_date || '').localeCompare(String(b.txn_date || ''));
+  if (dateCmp !== 0) return dateCmp;
+  return String(a.txn_id || '').localeCompare(String(b.txn_id || ''));
+}
+
+/**
+ * Returns true when this DEBIT has no earlier DEBIT for the same customer_id + counterparty.
+ * First-time is an observed/derived ledger signal — not proof of fraud or suspicion.
+ * @param {object} transaction
+ * @returns {boolean}
+ */
+export function isFirstTimePayeeDebit(transaction) {
+  if (!transaction || transaction.txn_type !== 'DEBIT') return false;
+
+  const customerId = String(transaction.customer_id || '').trim();
+  const counterparty = String(transaction.counterparty || '').trim();
+  if (!customerId || !counterparty) return false;
+
+  const earlierDebit = TRANSACTIONS_DATA.find((t) => {
+    if (t.txn_type !== 'DEBIT') return false;
+    if (String(t.customer_id).trim() !== customerId) return false;
+    if (String(t.counterparty || '').trim() !== counterparty) return false;
+    return compareTxnChronology(t, transaction) < 0;
+  });
+
+  return !earlierDebit;
+}
+
+/**
+ * Get all first-time payee DEBIT cases derived from the company ledger.
+ * Payee identity = transactions.counterparty (there is no payees.csv).
+ * @returns {Array<object>}
+ */
+export function getAllFirstTimePayeeCases() {
+  const reviews = getStoredPayeeReviews();
+
+  return TRANSACTIONS_DATA.filter((t) => isFirstTimePayeeDebit(t))
+    .slice()
+    .sort(compareTxnChronology)
+    .map((t) => {
+      const txnId = String(t.txn_id).toUpperCase();
+      return {
+        ...t,
+        is_first_time_payee: true,
+        review_status: reviews[txnId] || 'PENDING_REVIEW',
+      };
+    });
+}
+
+/**
+ * Get a first-time payee case by txn_id (must be a first-time DEBIT).
+ * @param {string} txnId
+ * @returns {object|null}
+ */
+export function getFirstTimePayeeCaseById(txnId) {
+  if (!txnId) return null;
+  const targetId = String(txnId).trim().toUpperCase();
+  const txn = TRANSACTIONS_DATA.find((t) => String(t.txn_id).toUpperCase() === targetId);
+  if (!txn || !isFirstTimePayeeDebit(txn)) return null;
+
+  const reviews = getStoredPayeeReviews();
+  return {
+    ...txn,
+    is_first_time_payee: true,
+    review_status: reviews[targetId] || 'PENDING_REVIEW',
+  };
+}
+
+/**
+ * Persist human review status for an E4 first-time payee case.
+ * @param {string} txnId
+ * @param {string} status
+ * @returns {object|null}
+ */
+export function updatePayeeReviewStatus(txnId, status) {
+  if (!txnId || !status) return null;
+  const targetId = String(txnId).trim().toUpperCase();
+  const reviews = getStoredPayeeReviews();
+  reviews[targetId] = status;
+  saveStoredPayeeReviews(reviews);
+  return getFirstTimePayeeCaseById(targetId);
+}
+
+/**
+ * Prior DEBIT transfers from this customer to the same counterparty (should be empty for first-time cases).
+ * @param {object} transaction
+ * @returns {Array<object>}
+ */
+export function getPriorDebitsToCounterparty(transaction) {
+  if (!transaction) return [];
+  const customerId = String(transaction.customer_id || '').trim();
+  const counterparty = String(transaction.counterparty || '').trim();
+
+  return TRANSACTIONS_DATA.filter((t) => {
+    if (t.txn_type !== 'DEBIT') return false;
+    if (String(t.customer_id).trim() !== customerId) return false;
+    if (String(t.counterparty || '').trim() !== counterparty) return false;
+    return compareTxnChronology(t, transaction) < 0;
+  }).sort(compareTxnChronology);
+}
+
+/**
+ * Filter first-time payee cases
+ * @param {object} params
+ * @param {string} [params.status] - 'ALL' | 'SUSPICIOUS_ONLY' | 'NORMAL_ONLY'
+ * @param {string} [params.channel] - 'ALL' | channel code
+ * @param {string} [params.reviewStatus] - 'ALL' | 'PENDING_REVIEW' | 'REVIEWED' | 'CLEARED' | 'HELD' | 'ESCALATED'
+ * @param {string} [params.searchQuery]
+ * @returns {Array<object>}
+ */
+export function filterFirstTimePayeeCases({
+  status = 'ALL',
+  channel = 'ALL',
+  reviewStatus = 'ALL',
+  searchQuery = '',
+} = {}) {
+  let result = getAllFirstTimePayeeCases();
+
+  if (status === 'SUSPICIOUS_ONLY') {
+    result = result.filter((t) => t.is_suspicious === 'Y');
+  } else if (status === 'NORMAL_ONLY') {
+    result = result.filter((t) => t.is_suspicious === 'N');
+  }
+
+  if (channel && channel !== 'ALL') {
+    result = result.filter((t) => t.channel === channel);
+  }
+
+  if (reviewStatus && reviewStatus !== 'ALL') {
+    result = result.filter((t) => t.review_status === reviewStatus);
+  }
+
+  if (searchQuery && searchQuery.trim()) {
+    const q = searchQuery.trim().toLowerCase();
+    result = result.filter((t) => {
+      const customer = getCustomerById(t.customer_id);
+      const custName = customer ? customer.name_1.toLowerCase() : '';
+      return (
+        String(t.txn_id).toLowerCase().includes(q) ||
+        String(t.customer_id).toLowerCase().includes(q) ||
+        String(t.account_id).toLowerCase().includes(q) ||
+        String(t.counterparty || '').toLowerCase().includes(q) ||
+        String(t.narrative || '').toLowerCase().includes(q) ||
+        custName.includes(q)
       );
     });
   }

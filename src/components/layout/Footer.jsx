@@ -55,7 +55,7 @@ export function Footer() {
               <li><Link to="/transactions" className="hover:text-teal-400 transition-colors">E1 Suspicious Transfers</Link></li>
               <li><Link to="/customers" className="hover:text-teal-400 transition-colors">E2 KYC Profiles</Link></li>
               <li><Link to="/loans" className="hover:text-teal-400 transition-colors">E3 Loan Decisions</Link></li>
-              <li><span className="text-slate-500">E4 Payee Risk Notes (Planned)</span></li>
+              <li><span className="text-slate-500">E4 Payee Risk Notes</span></li>
             </ul>
           </div>
 

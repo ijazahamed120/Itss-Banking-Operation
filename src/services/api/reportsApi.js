@@ -1,12 +1,19 @@
+import { buildReportsSnapshot } from '../data/reportsAnalytics.js';
+
+/**
+ * Reports API — deterministic aggregates from company ledger + audit state.
+ * Does not use fabricated report catalogues.
+ */
 export const reportsApi = {
+  async getReportsSnapshot(filters = {}) {
+    return buildReportsSnapshot(filters);
+  },
+
   async getAuditReports() {
-    return new Promise((resolve) => {
-      setTimeout(() => {
-        resolve([
-          { reportId: 'REP-2026-08', title: 'Q2 AML Compliance Summary', generatedAt: '2026-08-01' },
-          { reportId: 'REP-2026-07', title: 'Monthly Suspicious Activity SAR Log', generatedAt: '2026-07-31' },
-        ]);
-      }, 200);
-    });
+    const snapshot = buildReportsSnapshot();
+    return {
+      recentActivity: snapshot.compliance.recentActivity,
+      totalRecordedActions: snapshot.compliance.totalRecordedActions,
+    };
   },
 };

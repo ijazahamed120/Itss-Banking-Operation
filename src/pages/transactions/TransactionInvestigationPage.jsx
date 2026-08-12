@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   ShieldAlert,
@@ -22,7 +22,7 @@ import {
 } from '../../services/data/csvLoader.js';
 import { deriveRiskIndicators, deriveRecommendedChecks } from '../../services/data/riskIndicators.js';
 import { generateInvestigationNote } from '../../services/api/aiApi.js';
-import { recordAuditEvent } from '../../services/audit/auditService.js';
+import { recordAuditEvent, resolveE1CaseStatus } from '../../services/audit/auditService.js';
 import { useAuth } from '../../hooks/useAuth.js';
 import { useToast } from '../../hooks/useToast.js';
 import { hasPermission, PERMISSIONS } from '../../config/permissions.js';
@@ -34,6 +34,37 @@ import { Badge } from '../../components/ui/Badge.jsx';
 import { StatusBadge } from '../../components/common/StatusBadge.jsx';
 import { RecommendedChecksList } from '../../components/domain/RecommendedChecksList.jsx';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog.jsx';
+
+function renderCaseStatusBadge(status) {
+  const base = 'inline-flex items-center px-2 py-0.5 text-[10px] font-bold tracking-wide uppercase rounded border';
+
+  if (status === 'ESCALATED') {
+    return <span className={`${base} bg-amber-50 text-amber-900 border-amber-200`}>Escalated</span>;
+  }
+  if (status === 'REVIEWED') {
+    return <span className={`${base} bg-slate-100 text-slate-700 border-slate-200`}>Reviewed</span>;
+  }
+  if (status === 'CLEARED') {
+    return <span className={`${base} bg-emerald-50 text-emerald-800 border-emerald-200`}>Cleared</span>;
+  }
+  if (status === 'REFERRED') {
+    return <span className={`${base} bg-amber-50 text-amber-800 border-amber-200`}>Referred</span>;
+  }
+  if (status === 'FLAGGED') {
+    return <span className={`${base} bg-slate-50 text-[#0B192C] border-[#E2E8F0]`}>Flagged</span>;
+  }
+  return <span className={`${base} bg-slate-50 text-slate-600 border-[#E2E8F0]`}>Normal</span>;
+}
+
+function isRecordedOfficerAction(status) {
+  return ['REVIEWED', 'CLEARED', 'ESCALATED', 'REFERRED'].includes(status);
+}
+
+function officerActionButtonClass(isActive) {
+  return isActive
+    ? 'text-xs font-bold ring-2 ring-[#0B192C]/30 ring-offset-1 border border-[#0B192C]'
+    : 'text-xs font-bold';
+}
 
 export function TransactionInvestigationPage() {
   const { id } = useParams();
@@ -56,15 +87,23 @@ export function TransactionInvestigationPage() {
   const [isEdited, setIsEdited] = useState(false);
   const [isAiLoading, setIsAiLoading] = useState(false);
   const [aiError, setAiError] = useState(null);
+  const [aiProvider, setAiProvider] = useState(null);
+  const [aiFallback, setAiFallback] = useState(false);
   const [isRegenerateConfirmOpen, setIsRegenerateConfirmOpen] = useState(false);
+  const inFlightRef = useRef(false);
 
-  // Case Status state
-  const [caseStatus, setCaseStatus] = useState(transaction?.is_suspicious === 'Y' ? 'FLAGGED' : 'NORMAL');
+  // Case Status — restored from E1 audit log persistence
+  const [caseStatus, setCaseStatus] = useState(() => resolveE1CaseStatus(transaction));
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState(null);
 
   // Check RBAC permission for executing case actions
   const canAct = user && hasPermission(user.role, PERMISSIONS.EXECUTE_CASE_ACTION);
+
+  // Sync persisted case status when navigating between transactions
+  useEffect(() => {
+    setCaseStatus(resolveE1CaseStatus(transaction));
+  }, [id, transaction]);
 
   // Load AI Note automatically on mount
   useEffect(() => {
@@ -74,9 +113,12 @@ export function TransactionInvestigationPage() {
   }, [id]);
 
   const executeRegenerate = async () => {
-    if (!transaction) return;
+    if (!transaction || inFlightRef.current) return;
+    inFlightRef.current = true;
     setIsAiLoading(true);
     setAiError(null);
+    setAiProvider(null);
+    setAiFallback(false);
     setIsRegenerateConfirmOpen(false);
 
     try {
@@ -84,14 +126,18 @@ export function TransactionInvestigationPage() {
       setAiNote(res.content);
       setInitialGeneratedNote(res.content);
       setIsEdited(false);
+      setAiProvider(res.provider || null);
+      setAiFallback(Boolean(res.fallback));
     } catch (err) {
       setAiError(err.message || 'Failed to generate AI investigation note. Please retry.');
     } finally {
       setIsAiLoading(false);
+      inFlightRef.current = false;
     }
   };
 
   const handleRegenerateClick = () => {
+    if (isAiLoading || inFlightRef.current) return;
     if (isEdited) {
       setIsRegenerateConfirmOpen(true);
     } else {
@@ -121,10 +167,8 @@ export function TransactionInvestigationPage() {
 
     const { actionName, newStatus } = pendingAction;
     const prevStatus = caseStatus;
-    setCaseStatus(newStatus);
-    setIsConfirmOpen(false);
 
-    // Record audit event
+    // Persist via existing E1 audit architecture (source of truth for action status)
     recordAuditEvent({
       txnId: transaction.txn_id,
       action: actionName,
@@ -133,7 +177,14 @@ export function TransactionInvestigationPage() {
       newStatus: newStatus,
     });
 
-    toast.success('Case Updated', `Action '${actionName}' executed and recorded in audit log.`);
+    setCaseStatus(newStatus);
+    setPendingAction(null);
+    setIsConfirmOpen(false);
+
+    toast.success(
+      'Case Updated',
+      `${actionName} recorded for ${transaction.txn_id}. Officer action status is now ${newStatus}.`
+    );
   };
 
   if (!transaction) {
@@ -185,6 +236,7 @@ export function TransactionInvestigationPage() {
               ) : (
                 <Badge variant="teal" className="text-xs px-3 py-1 font-bold">NORMAL (N)</Badge>
               )}
+              {renderCaseStatusBadge(caseStatus)}
             </div>
           </div>
 
@@ -465,9 +517,17 @@ export function TransactionInvestigationPage() {
                 </h3>
               </div>
 
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-[10px] font-bold bg-teal-50 text-[#0F766E] border border-teal-200">
-                AI-Assisted &bull; Review Required
-              </span>
+              <div className="flex flex-col items-end gap-1">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-[10px] font-bold bg-teal-50 text-[#0F766E] border border-teal-200">
+                  AI-Assisted &bull; Review Required
+                </span>
+                {aiProvider && !isAiLoading && !aiError && (
+                  <span className="text-[10px] text-[#64748B]">
+                    Provider: {aiProvider}
+                    {aiFallback ? ' · Fallback provider used' : ''}
+                  </span>
+                )}
+              </div>
             </div>
 
             <div className="p-3 bg-slate-50 border border-[#E2E8F0] rounded-lg text-[11px] text-[#64748B] flex items-start gap-2">
@@ -485,7 +545,7 @@ export function TransactionInvestigationPage() {
             ) : aiError ? (
               <div className="p-4 bg-red-50 border border-red-200 rounded-xl text-xs text-red-800 space-y-3">
                 <p className="font-semibold leading-relaxed">{aiError}</p>
-                <Button variant="secondary" size="sm" onClick={executeRegenerate} className="text-xs font-bold">
+                <Button variant="secondary" size="sm" onClick={executeRegenerate} disabled={isAiLoading} className="text-xs font-bold">
                   Retry Generation
                 </Button>
               </div>
@@ -522,7 +582,7 @@ export function TransactionInvestigationPage() {
                       <Copy className="w-3.5 h-3.5 mr-1" /> Copy Note
                     </Button>
 
-                    <Button variant="teal" size="sm" onClick={handleRegenerateClick} className="text-xs py-1 px-2.5 font-bold">
+                    <Button variant="teal" size="sm" onClick={handleRegenerateClick} disabled={isAiLoading} className="text-xs py-1 px-2.5 font-bold">
                       <RefreshCw className="w-3.5 h-3.5 mr-1" /> Regenerate
                     </Button>
                   </div>
@@ -531,27 +591,47 @@ export function TransactionInvestigationPage() {
             )}
           </Card>
 
-          {/* Officer Action Bar */}
-          <Card className="p-6 space-y-4 border-t-2 border-t-[#0B192C]">
-            <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-2">
-              <h3 className="text-xs font-bold text-[#0B192C] uppercase tracking-wider">
-                Officer Compliance Action
-              </h3>
-              <span className="text-[10px] font-mono text-[#64748B]">Assigned Role: {user?.role}</span>
+          {/* Officer Compliance Action */}
+          <Card className="p-5 space-y-4 border border-[#E2E8F0]">
+            <div className="flex items-start justify-between gap-3 border-b border-[#E2E8F0] pb-3">
+              <div className="space-y-1 min-w-0">
+                <h3 className="text-xs font-bold text-[#0B192C] uppercase tracking-wider">
+                  Officer Compliance Action
+                </h3>
+                <p className="text-[10px] text-[#64748B]">
+                  Assigned Role: <span className="font-mono font-semibold text-[#0F172A]">{user?.role}</span>
+                </p>
+              </div>
+              {renderCaseStatusBadge(caseStatus)}
+            </div>
+
+            <div className="space-y-1">
+              <p className="text-xs text-[#0F172A]">
+                Transaction <span className="font-mono font-semibold text-[#0B192C]">{transaction.txn_id}</span>
+              </p>
+              {isRecordedOfficerAction(caseStatus) ? (
+                <p className="text-[11px] text-[#64748B] leading-relaxed">
+                  Officer action has been recorded in the compliance audit trail.
+                </p>
+              ) : (
+                <p className="text-[11px] text-[#64748B] leading-relaxed">
+                  Select a compliance action for this case. Decisions are logged to the audit trail.
+                </p>
+              )}
             </div>
 
             {canAct ? (
-              <div className="space-y-3">
-                <p className="text-xs text-[#64748B] leading-normal">
-                  Select an action to execute on this case. All decisions are logged to the compliance audit trail against your authenticated employee ID.
+              <div className="space-y-3 pt-1">
+                <p className="text-[10px] font-bold text-[#64748B] uppercase tracking-wider">
+                  Available Compliance Actions
                 </p>
 
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-2 gap-2">
                   <Button
                     variant="primary"
                     size="sm"
                     onClick={() => handleOfficerAction('Mark Reviewed', 'REVIEWED')}
-                    className="text-xs font-bold"
+                    className={officerActionButtonClass(caseStatus === 'REVIEWED')}
                   >
                     Mark Reviewed
                   </Button>
@@ -560,7 +640,7 @@ export function TransactionInvestigationPage() {
                     variant="teal"
                     size="sm"
                     onClick={() => handleOfficerAction('Clear Flag', 'CLEARED')}
-                    className="text-xs font-bold"
+                    className={officerActionButtonClass(caseStatus === 'CLEARED')}
                   >
                     Clear Flag
                   </Button>
@@ -569,7 +649,7 @@ export function TransactionInvestigationPage() {
                     variant="danger"
                     size="sm"
                     onClick={() => handleOfficerAction('Escalate Case', 'ESCALATED')}
-                    className="text-xs font-bold"
+                    className={officerActionButtonClass(caseStatus === 'ESCALATED')}
                   >
                     Escalate Case
                   </Button>
@@ -578,16 +658,22 @@ export function TransactionInvestigationPage() {
                     variant="secondary"
                     size="sm"
                     onClick={() => handleOfficerAction('Refer for Review', 'REFERRED')}
-                    className="text-xs font-bold"
+                    className={officerActionButtonClass(caseStatus === 'REFERRED')}
                   >
                     Refer for Review
                   </Button>
                 </div>
+
+                {isRecordedOfficerAction(caseStatus) && (
+                  <p className="text-[10px] text-[#0F766E] font-medium pt-0.5">
+                    Action recorded · Audit trail updated
+                  </p>
+                )}
               </div>
             ) : (
-              <div className="p-3 bg-slate-100 rounded-lg text-xs text-slate-700 flex items-center gap-2">
-                <Lock className="w-4 h-4 text-slate-500 shrink-0" />
-                <p>Read-Only Access: Your assigned role ({user?.role}) does not have execution rights for case actions.</p>
+              <div className="flex items-center gap-2 text-[11px] text-[#64748B] pt-1">
+                <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <p>Read-only access for role {user?.role}. Case actions are not available.</p>
               </div>
             )}
           </Card>
@@ -610,6 +696,7 @@ export function TransactionInvestigationPage() {
         isOpen={isRegenerateConfirmOpen}
         onClose={() => setIsRegenerateConfirmOpen(false)}
         onConfirm={executeRegenerate}
+        isLoading={isAiLoading}
         title="Regenerate AI Note?"
         message="Your current edits will be replaced by a newly generated AI draft."
         confirmText="Regenerate"

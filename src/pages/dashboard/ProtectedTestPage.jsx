@@ -223,12 +223,12 @@ export function ProtectedTestPage() {
             </Button>
           </div>
 
-          {/* E4 — Payee Risk Notes Placeholder Card */}
-          <div className="bg-slate-50 border-l-4 border-l-slate-300 border border-[#E2E8F0] rounded-2xl p-6 sm:p-7 opacity-85 flex flex-col justify-between space-y-5">
+          {/* E4 — First-Time Payee Risk Notes Active Card */}
+          <div className="bg-white border-l-4 border-l-[#0F766E] border border-[#E2E8F0] rounded-2xl p-6 sm:p-7 corporate-card-shadow flex flex-col justify-between space-y-5 hover:border-[#0B192C] transition-all">
             <div className="space-y-2.5">
               <div className="flex items-center gap-2">
-                <Badge variant="slate">E4 Workflow</Badge>
-                <span className="text-xs font-mono text-slate-500 font-bold">PLANNED</span>
+                <Badge variant="teal">Stage 3 Production Workflow</Badge>
+                <span className="text-xs font-mono text-[#0F766E] font-bold">E4 WORKFLOW</span>
               </div>
 
               <h3 className="text-xl font-extrabold text-[#0F172A] tracking-tight">
@@ -236,12 +236,17 @@ export function ProtectedTestPage() {
               </h3>
 
               <p className="text-xs text-[#64748B] leading-relaxed">
-                First-time payee verification, unusual transfer volume, and counterparty check notes.
+                Review first-time payee transactions using real ledger evidence, customer and account context, derived indicators, and grounded AI risk notes.
               </p>
             </div>
 
-            <Button variant="secondary" size="md" disabled className="text-xs opacity-60 cursor-not-allowed w-fit">
-              Pending Implementation
+            <Button
+              variant="primary"
+              size="md"
+              onClick={() => navigate('/payees')}
+              className="text-xs font-bold py-2.5 px-5 w-fit cursor-pointer"
+            >
+              Open E4 Payee Risk Notes <ArrowRight className="w-4 h-4 ml-1.5" />
             </Button>
           </div>
         </div>

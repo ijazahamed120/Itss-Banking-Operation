@@ -34,17 +34,17 @@ export function LoanListPage() {
   const [searchQuery, setSearchQuery] = useState('');
 
   // Total Summary Metrics
-  const allLoans = useMemo(() => getAllLoanApplications(), []);
+  const allLoans = getAllLoanApplications();
   const approvedCount = useMemo(
-    () => allLoans.filter((l) => l.decision_label === 'APPROVE').length,
+    () => allLoans.filter((l) => l.decision_label === 'APPROVE' || l.decision_label === 'APPROVED').length,
     [allLoans]
   );
   const referredCount = useMemo(
-    () => allLoans.filter((l) => l.decision_label === 'REFER').length,
+    () => allLoans.filter((l) => l.decision_label === 'REFER' || l.decision_label === 'REFER_FOR_REVIEW').length,
     [allLoans]
   );
   const rejectedCount = useMemo(
-    () => allLoans.filter((l) => l.decision_label === 'REJECT').length,
+    () => allLoans.filter((l) => l.decision_label === 'REJECT' || l.decision_label === 'REJECTED').length,
     [allLoans]
   );
   const totalRequestedINR = useMemo(
@@ -59,27 +59,27 @@ export function LoanListPage() {
       productType: productFilter,
       searchQuery: searchQuery,
     });
-  }, [decisionFilter, productFilter, searchQuery]);
+  }, [decisionFilter, productFilter, searchQuery, allLoans]);
 
   // Decision Badge Render
   const renderDecisionBadge = (status) => {
-    if (status === 'APPROVE') {
+    if (status === 'APPROVE' || status === 'APPROVED') {
       return (
         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[10px] font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-md uppercase">
-          <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Approved
+          <CheckCircle2 className="w-3 h-3 text-emerald-600" /> APPROVED
         </span>
       );
     }
-    if (status === 'REFER') {
+    if (status === 'REFER' || status === 'REFER_FOR_REVIEW') {
       return (
         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[10px] font-extrabold bg-amber-50 text-amber-800 border border-amber-200 rounded-md uppercase">
-          <AlertTriangle className="w-3 h-3 text-amber-600" /> Referred
+          <AlertTriangle className="w-3 h-3 text-amber-600" /> REFER FOR REVIEW
         </span>
       );
     }
     return (
       <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[10px] font-extrabold bg-red-50 text-red-800 border border-red-200 rounded-md uppercase">
-        <XCircle className="w-3 h-3 text-red-600" /> Rejected
+        <XCircle className="w-3 h-3 text-red-600" /> REJECTED
       </span>
     );
   };

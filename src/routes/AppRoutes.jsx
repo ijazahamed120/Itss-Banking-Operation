@@ -9,10 +9,15 @@ import { CustomerListPage } from '../pages/customers/CustomerListPage.jsx';
 import { CustomerDetailPage } from '../pages/customers/CustomerDetailPage.jsx';
 import { LoanListPage } from '../pages/loans/LoanListPage.jsx';
 import { LoanDetailPage } from '../pages/loans/LoanDetailPage.jsx';
+import { PayeeListPage } from '../pages/payees/PayeeListPage.jsx';
+import { PayeeDetailPage } from '../pages/payees/PayeeDetailPage.jsx';
+import { ReportsPage } from '../pages/reports/ReportsPage.jsx';
+import { RiskCompliancePage } from '../pages/risk/RiskCompliancePage.jsx';
 import { ProfilePage } from '../pages/profile/ProfilePage.jsx';
 import { ComponentShowcase } from '../pages/ComponentShowcase.jsx';
 import { Unauthorized } from '../pages/errors/Unauthorized.jsx';
 import { NotFound } from '../pages/errors/NotFound.jsx';
+import { USER_ROLES } from '../utils/constants.js';
 
 export function AppRoutes() {
   return (
@@ -100,6 +105,58 @@ export function AppRoutes() {
         element={
           <ProtectedRoute>
             <LoanDetailPage />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* E4 — First-Time Payee Risk Note Routes */}
+      <Route
+        path="/payees"
+        element={
+          <ProtectedRoute>
+            <PayeeListPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/payees/:txnId"
+        element={
+          <ProtectedRoute>
+            <PayeeDetailPage />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Risk & Compliance Dashboard */}
+      <Route
+        path="/risk-compliance"
+        element={
+          <ProtectedRoute
+            allowedRoles={[
+              USER_ROLES.ADMIN,
+              USER_ROLES.COMPLIANCE_OFFICER,
+              USER_ROLES.RISK_ANALYST,
+              USER_ROLES.AUDITOR,
+            ]}
+          >
+            <RiskCompliancePage />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Reports & Analytics */}
+      <Route
+        path="/reports"
+        element={
+          <ProtectedRoute
+            allowedRoles={[
+              USER_ROLES.ADMIN,
+              USER_ROLES.COMPLIANCE_OFFICER,
+              USER_ROLES.RISK_ANALYST,
+              USER_ROLES.AUDITOR,
+            ]}
+          >
+            <ReportsPage />
           </ProtectedRoute>
         }
       />

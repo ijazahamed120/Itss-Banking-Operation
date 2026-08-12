@@ -1,6 +1,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { generateAIResponse, hasAnyAiProviderConfigured, sendAiError } from './server/aiProvider.js';
 
 const PORT = process.env.PORT || 3001;
 
@@ -54,7 +55,33 @@ const loanApplications = parseCSVFile('loan_applications.csv');
 
 console.log(`[Backend API] Loaded ${transactions.length} transactions, ${customers.length} customers, ${accounts.length} accounts, ${loanApplications.length} loan applications.`);
 console.log(`[Backend API] GEMINI_API_KEY status: ${process.env.GEMINI_API_KEY ? 'CONFIGURED' : 'NOT CONFIGURED'}`);
-console.log(`[Backend API] ANTHROPIC_API_KEY status: ${process.env.ANTHROPIC_API_KEY ? 'CONFIGURED' : 'NOT CONFIGURED'}`);
+console.log(`[Backend API] GROQ_API_KEY status: ${process.env.GROQ_API_KEY ? 'CONFIGURED' : 'NOT CONFIGURED'}`);
+
+
+async function respondWithGroundedAi(res, { systemPrompt, factualContext, sourceDataVersion }) {
+  try {
+    const result = await generateAIResponse({
+      systemPrompt,
+      userContent: factualContext,
+      maxTokens: 1200,
+    });
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(
+      JSON.stringify({
+        content: result.text,
+        generatedAt: new Date().toISOString(),
+        disclaimer: 'AI-Assisted Analysis · Review Required Before Action',
+        sourceDataVersion,
+        isRealAi: true,
+        modelUsed: result.modelUsed,
+        provider: result.providerLabel,
+        fallback: Boolean(result.fallback),
+      })
+    );
+  } catch (err) {
+    sendAiError(res, err);
+  }
+}
 
 const server = http.createServer(async (req, res) => {
   // CORS Headers
@@ -85,17 +112,13 @@ const server = http.createServer(async (req, res) => {
           return;
         }
 
-        const geminiApiKey = process.env.GEMINI_API_KEY ? process.env.GEMINI_API_KEY.trim() : '';
-        const anthropicApiKey = process.env.ANTHROPIC_API_KEY ? process.env.ANTHROPIC_API_KEY.trim() : '';
-
-        // STRICT SECURITY & CHECK FOR API KEYS
-        if (!geminiApiKey && !anthropicApiKey) {
+        if (!hasAnyAiProviderConfigured()) {
           res.writeHead(503, { 'Content-Type': 'application/json' });
           res.end(
             JSON.stringify({
               error: 'MISSING_API_KEY',
-              message: 'AI integration code is ready, but no LLM API key (GEMINI_API_KEY or ANTHROPIC_API_KEY) is configured.',
-              details: 'Please set GEMINI_API_KEY or ANTHROPIC_API_KEY in backend environment or .env file.',
+              message: 'AI integration code is ready, but no LLM API key (GEMINI_API_KEY or GROQ_API_KEY) is configured.',
+              details: 'Please set GEMINI_API_KEY or GROQ_API_KEY in backend environment or .env file.',
               isRealAi: false,
             })
           );
@@ -201,135 +224,11 @@ Generate a structured investigation note with these exact numbered sections:
 4. Customer / Account Context
 5. Recommended Checks
 6. Important Limitations`;
-
-        // PRIORITIZE GEMINI IF CONFIGURED
-        if (geminiApiKey) {
-          const geminiModel = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
-          const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${geminiApiKey}`;
-
-          const geminiRes = await fetch(geminiUrl, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              systemInstruction: {
-                parts: [{ text: systemPrompt }],
-              },
-              contents: [
-                {
-                  parts: [{ text: factualContext }],
-                },
-              ],
-              generationConfig: {
-                temperature: 0.7,
-                maxOutputTokens: 1200,
-              },
-            }),
-          });
-
-          if (!geminiRes.ok) {
-            const errBody = await geminiRes.text();
-            console.error('[Backend API] Gemini API Error:', geminiRes.status, errBody);
-            res.writeHead(geminiRes.status, { 'Content-Type': 'application/json' });
-            
-            const errorMessage = geminiRes.status === 429
-              ? 'AI generation is temporarily unavailable because the Gemini API rate limit or quota has been reached. Please try again later.'
-              : `Gemini API returned error status ${geminiRes.status}`;
-
-            res.end(
-              JSON.stringify({
-                error: 'GEMINI_API_ERROR',
-                statusCode: geminiRes.status,
-                message: errorMessage,
-                details: errBody,
-              })
-            );
-            return;
-          }
-
-          const geminiData = await geminiRes.json();
-          let generatedText = '';
-          try {
-            generatedText = geminiData.candidates[0].content.parts[0].text;
-          } catch (e) {
-            generatedText = 'No response content returned by Gemini model.';
-          }
-
-          res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(
-            JSON.stringify({
-              content: generatedText,
-              generatedAt: new Date().toISOString(),
-              disclaimer: 'AI-Assisted Analysis · Review Required Before Action',
-              sourceDataVersion: 'v1.0.0-transactions.csv',
-              isRealAi: true,
-              modelUsed: geminiModel,
-              provider: 'Google Gemini',
-            })
-          );
-          return;
-        }
-
-        // FALLBACK TO ANTHROPIC IF GEMINI NOT CONFIGURED
-        if (anthropicApiKey) {
-          const modelName = process.env.ANTHROPIC_MODEL || 'claude-3-7-sonnet-20250219';
-
-          const anthropicRes = await fetch('https://api.anthropic.com/v1/messages', {
-            method: 'POST',
-            headers: {
-              'x-api-key': anthropicApiKey,
-              'anthropic-version': '2023-06-01',
-              'content-type': 'application/json',
-            },
-            body: JSON.stringify({
-              model: modelName,
-              max_tokens: 1200,
-              temperature: 0.7,
-              system: systemPrompt,
-              messages: [
-                {
-                  role: 'user',
-                  content: factualContext,
-                },
-              ],
-            }),
-          });
-
-          if (!anthropicRes.ok) {
-            const errBody = await anthropicRes.text();
-            console.error('[Backend API] Anthropic API Error:', anthropicRes.status, errBody);
-            res.writeHead(anthropicRes.status, { 'Content-Type': 'application/json' });
-            res.end(
-              JSON.stringify({
-                error: 'ANTHROPIC_API_ERROR',
-                message: `Anthropic API returned error status ${anthropicRes.status}`,
-                details: errBody,
-              })
-            );
-            return;
-          }
-
-          const anthropicData = await anthropicRes.json();
-          const generatedText =
-            anthropicData.content && anthropicData.content[0] && anthropicData.content[0].text
-              ? anthropicData.content[0].text
-              : 'No response content returned by Claude.';
-
-          res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(
-            JSON.stringify({
-              content: generatedText,
-              generatedAt: new Date().toISOString(),
-              disclaimer: 'AI-Assisted Analysis · Review Required Before Action',
-              sourceDataVersion: 'v1.0.0-transactions.csv',
-              isRealAi: true,
-              modelUsed: modelName,
-              provider: 'Anthropic Claude',
-            })
-          );
-          return;
-        }
+        await respondWithGroundedAi(res, {
+          systemPrompt,
+          factualContext,
+          sourceDataVersion: 'v1.0.0-transactions.csv',
+        });
       } catch (err) {
         console.error('[Backend API] Server exception:', err);
         res.writeHead(500, { 'Content-Type': 'application/json' });
@@ -353,16 +252,13 @@ Generate a structured investigation note with these exact numbered sections:
           return;
         }
 
-        const geminiApiKey = process.env.GEMINI_API_KEY ? process.env.GEMINI_API_KEY.trim() : '';
-        const anthropicApiKey = process.env.ANTHROPIC_API_KEY ? process.env.ANTHROPIC_API_KEY.trim() : '';
-
-        if (!geminiApiKey && !anthropicApiKey) {
+        if (!hasAnyAiProviderConfigured()) {
           res.writeHead(503, { 'Content-Type': 'application/json' });
           res.end(
             JSON.stringify({
               error: 'MISSING_API_KEY',
-              message: 'AI integration code is ready, but no LLM API key (GEMINI_API_KEY or ANTHROPIC_API_KEY) is configured.',
-              details: 'Please set GEMINI_API_KEY or ANTHROPIC_API_KEY in backend environment or .env file.',
+              message: 'AI integration code is ready, but no LLM API key (GEMINI_API_KEY or GROQ_API_KEY) is configured.',
+              details: 'Please set GEMINI_API_KEY or GROQ_API_KEY in backend environment or .env file.',
               isRealAi: false,
             })
           );
@@ -433,135 +329,11 @@ Generate a structured KYC summary with these exact numbered sections:
 6. Information Not Available in Supplied Data
 7. Recommended Manual Review Checks
 8. Important Limitations`;
-
-        // PRIORITIZE GEMINI IF CONFIGURED
-        if (geminiApiKey) {
-          const geminiModel = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
-          const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${geminiApiKey}`;
-
-          const geminiRes = await fetch(geminiUrl, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              systemInstruction: {
-                parts: [{ text: systemPrompt }],
-              },
-              contents: [
-                {
-                  parts: [{ text: factualContext }],
-                },
-              ],
-              generationConfig: {
-                temperature: 0.7,
-                maxOutputTokens: 1200,
-              },
-            }),
-          });
-
-          if (!geminiRes.ok) {
-            const errBody = await geminiRes.text();
-            console.error('[Backend API] Gemini API Error:', geminiRes.status, errBody);
-            res.writeHead(geminiRes.status, { 'Content-Type': 'application/json' });
-            
-            const errorMessage = geminiRes.status === 429
-              ? 'AI generation is temporarily unavailable because the Gemini API rate limit or quota has been reached. Please try again later.'
-              : `Gemini API returned error status ${geminiRes.status}`;
-
-            res.end(
-              JSON.stringify({
-                error: 'GEMINI_API_ERROR',
-                statusCode: geminiRes.status,
-                message: errorMessage,
-                details: errBody,
-              })
-            );
-            return;
-          }
-
-          const geminiData = await geminiRes.json();
-          let generatedText = '';
-          try {
-            generatedText = geminiData.candidates[0].content.parts[0].text;
-          } catch (e) {
-            generatedText = 'No response content returned by Gemini model.';
-          }
-
-          res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(
-            JSON.stringify({
-              content: generatedText,
-              generatedAt: new Date().toISOString(),
-              disclaimer: 'AI-Assisted Analysis · Review Required Before Action',
-              sourceDataVersion: 'v1.0.0-customers.csv',
-              isRealAi: true,
-              modelUsed: geminiModel,
-              provider: 'Google Gemini',
-            })
-          );
-          return;
-        }
-
-        // FALLBACK TO ANTHROPIC IF CONFIGURED
-        if (anthropicApiKey) {
-          const modelName = process.env.ANTHROPIC_MODEL || 'claude-3-7-sonnet-20250219';
-
-          const anthropicRes = await fetch('https://api.anthropic.com/v1/messages', {
-            method: 'POST',
-            headers: {
-              'x-api-key': anthropicApiKey,
-              'anthropic-version': '2023-06-01',
-              'content-type': 'application/json',
-            },
-            body: JSON.stringify({
-              model: modelName,
-              max_tokens: 1200,
-              temperature: 0.7,
-              system: systemPrompt,
-              messages: [
-                {
-                  role: 'user',
-                  content: factualContext,
-                },
-              ],
-            }),
-          });
-
-          if (!anthropicRes.ok) {
-            const errBody = await anthropicRes.text();
-            console.error('[Backend API] Anthropic API Error:', anthropicRes.status, errBody);
-            res.writeHead(anthropicRes.status, { 'Content-Type': 'application/json' });
-            res.end(
-              JSON.stringify({
-                error: 'ANTHROPIC_API_ERROR',
-                message: `Anthropic API returned error status ${anthropicRes.status}`,
-                details: errBody,
-              })
-            );
-            return;
-          }
-
-          const anthropicData = await anthropicRes.json();
-          const generatedText =
-            anthropicData.content && anthropicData.content[0] && anthropicData.content[0].text
-              ? anthropicData.content[0].text
-              : 'No response content returned by Claude.';
-
-          res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(
-            JSON.stringify({
-              content: generatedText,
-              generatedAt: new Date().toISOString(),
-              disclaimer: 'AI-Assisted Analysis · Review Required Before Action',
-              sourceDataVersion: 'v1.0.0-customers.csv',
-              isRealAi: true,
-              modelUsed: modelName,
-              provider: 'Anthropic Claude',
-            })
-          );
-          return;
-        }
+        await respondWithGroundedAi(res, {
+          systemPrompt,
+          factualContext,
+          sourceDataVersion: 'v1.0.0-customers.csv',
+        });
       } catch (err) {
         console.error('[Backend API] Server exception:', err);
         res.writeHead(500, { 'Content-Type': 'application/json' });
@@ -585,16 +357,13 @@ Generate a structured KYC summary with these exact numbered sections:
           return;
         }
 
-        const geminiApiKey = process.env.GEMINI_API_KEY ? process.env.GEMINI_API_KEY.trim() : '';
-        const anthropicApiKey = process.env.ANTHROPIC_API_KEY ? process.env.ANTHROPIC_API_KEY.trim() : '';
-
-        if (!geminiApiKey && !anthropicApiKey) {
+        if (!hasAnyAiProviderConfigured()) {
           res.writeHead(503, { 'Content-Type': 'application/json' });
           res.end(
             JSON.stringify({
               error: 'MISSING_API_KEY',
-              message: 'AI integration code is ready, but no LLM API key (GEMINI_API_KEY or ANTHROPIC_API_KEY) is configured.',
-              details: 'Please set GEMINI_API_KEY or ANTHROPIC_API_KEY in backend environment or .env file.',
+              message: 'AI integration code is ready, but no LLM API key (GEMINI_API_KEY or GROQ_API_KEY) is configured.',
+              details: 'Please set GEMINI_API_KEY or GROQ_API_KEY in backend environment or .env file.',
               isRealAi: false,
             })
           );
@@ -675,135 +444,353 @@ Generate a structured Loan Decision Note with these exact numbered sections:
 6. Decision Considerations
 7. Recommended Manual Checks
 8. Important Limitations`;
+        await respondWithGroundedAi(res, {
+          systemPrompt,
+          factualContext,
+          sourceDataVersion: 'v1.0.0-loan_applications.csv',
+        });
+      } catch (err) {
+        console.error('[Backend API] Server exception:', err);
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'SERVER_ERROR', message: err.message }));
+      }
+    });
+  } else if (req.method === 'POST' && req.url === '/api/ai/payee-risk-note') {
+    let body = '';
+    req.on('data', (chunk) => {
+      body += chunk;
+    });
 
-        // PRIORITIZE GEMINI IF CONFIGURED
-        if (geminiApiKey) {
-          const geminiModel = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
-          const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${geminiApiKey}`;
+    req.on('end', async () => {
+      try {
+        const payload = JSON.parse(body || '{}');
+        const { txnId } = payload;
 
-          const geminiRes = await fetch(geminiUrl, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              systemInstruction: {
-                parts: [{ text: systemPrompt }],
-              },
-              contents: [
-                {
-                  parts: [{ text: factualContext }],
-                },
-              ],
-              generationConfig: {
-                temperature: 0.7,
-                maxOutputTokens: 1200,
-              },
-            }),
-          });
+        if (!txnId) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'txnId parameter is required' }));
+          return;
+        }
 
-          if (!geminiRes.ok) {
-            const errBody = await geminiRes.text();
-            console.error('[Backend API] Gemini API Error:', geminiRes.status, errBody);
-            res.writeHead(geminiRes.status, { 'Content-Type': 'application/json' });
-            
-            const errorMessage = geminiRes.status === 429
-              ? 'AI generation is temporarily unavailable because the Gemini API rate limit or quota has been reached. Please try again later.'
-              : `Gemini API returned error status ${geminiRes.status}`;
-
-            res.end(
-              JSON.stringify({
-                error: 'GEMINI_API_ERROR',
-                statusCode: geminiRes.status,
-                message: errorMessage,
-                details: errBody,
-              })
-            );
-            return;
-          }
-
-          const geminiData = await geminiRes.json();
-          let generatedText = '';
-          try {
-            generatedText = geminiData.candidates[0].content.parts[0].text;
-          } catch (e) {
-            generatedText = 'No response content returned by Gemini model.';
-          }
-
-          res.writeHead(200, { 'Content-Type': 'application/json' });
+        if (!hasAnyAiProviderConfigured()) {
+          res.writeHead(503, { 'Content-Type': 'application/json' });
           res.end(
             JSON.stringify({
-              content: generatedText,
-              generatedAt: new Date().toISOString(),
-              disclaimer: 'AI-Assisted Analysis · Review Required Before Action',
-              sourceDataVersion: 'v1.0.0-loan_applications.csv',
-              isRealAi: true,
-              modelUsed: geminiModel,
-              provider: 'Google Gemini',
+              error: 'MISSING_API_KEY',
+              message: 'AI integration code is ready, but no LLM API key (GEMINI_API_KEY or GROQ_API_KEY) is configured.',
+              details: 'Please set GEMINI_API_KEY or GROQ_API_KEY in backend environment or .env file.',
+              isRealAi: false,
             })
           );
           return;
         }
 
-        // FALLBACK TO ANTHROPIC IF CONFIGURED
-        if (anthropicApiKey) {
-          const modelName = process.env.ANTHROPIC_MODEL || 'claude-3-7-sonnet-20250219';
+        const txn = transactions.find((t) => String(t.txn_id).toUpperCase() === String(txnId).trim().toUpperCase());
+        if (!txn) {
+          res.writeHead(404, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: `Transaction ${txnId} not found` }));
+          return;
+        }
 
-          const anthropicRes = await fetch('https://api.anthropic.com/v1/messages', {
-            method: 'POST',
-            headers: {
-              'x-api-key': anthropicApiKey,
-              'anthropic-version': '2023-06-01',
-              'content-type': 'application/json',
-            },
-            body: JSON.stringify({
-              model: modelName,
-              max_tokens: 1200,
-              temperature: 0.7,
-              system: systemPrompt,
-              messages: [
-                {
-                  role: 'user',
-                  content: factualContext,
-                },
-              ],
-            }),
+        if (txn.txn_type !== 'DEBIT') {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: `Transaction ${txnId} is not a DEBIT and cannot be treated as a first-time payee transfer case` }));
+          return;
+        }
+
+        const customerId = String(txn.customer_id || '').trim();
+        const counterparty = String(txn.counterparty || '').trim();
+
+        const priorDebits = transactions
+          .filter((t) => {
+            if (t.txn_type !== 'DEBIT') return false;
+            if (String(t.customer_id).trim() !== customerId) return false;
+            if (String(t.counterparty || '').trim() !== counterparty) return false;
+            const dateCmp = String(t.txn_date || '').localeCompare(String(txn.txn_date || ''));
+            if (dateCmp < 0) return true;
+            if (dateCmp > 0) return false;
+            return String(t.txn_id || '').localeCompare(String(txn.txn_id || '')) < 0;
+          })
+          .sort((a, b) => {
+            const d = String(a.txn_date || '').localeCompare(String(b.txn_date || ''));
+            if (d !== 0) return d;
+            return String(a.txn_id || '').localeCompare(String(b.txn_id || ''));
           });
 
-          if (!anthropicRes.ok) {
-            const errBody = await anthropicRes.text();
-            console.error('[Backend API] Anthropic API Error:', anthropicRes.status, errBody);
-            res.writeHead(anthropicRes.status, { 'Content-Type': 'application/json' });
-            res.end(
-              JSON.stringify({
-                error: 'ANTHROPIC_API_ERROR',
-                message: `Anthropic API returned error status ${anthropicRes.status}`,
-                details: errBody,
-              })
-            );
-            return;
-          }
-
-          const anthropicData = await anthropicRes.json();
-          const generatedText =
-            anthropicData.content && anthropicData.content[0] && anthropicData.content[0].text
-              ? anthropicData.content[0].text
-              : 'No response content returned by Claude.';
-
-          res.writeHead(200, { 'Content-Type': 'application/json' });
+        const isFirstTimePayee = priorDebits.length === 0;
+        if (!isFirstTimePayee) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
           res.end(
             JSON.stringify({
-              content: generatedText,
-              generatedAt: new Date().toISOString(),
-              disclaimer: 'AI-Assisted Analysis · Review Required Before Action',
-              sourceDataVersion: 'v1.0.0-loan_applications.csv',
-              isRealAi: true,
-              modelUsed: modelName,
-              provider: 'Anthropic Claude',
+              error: `Transaction ${txnId} is not a first-time payee case. Earlier DEBIT(s) exist for customer ${customerId} and counterparty '${counterparty}'.`,
             })
           );
           return;
         }
+
+        const cust = customers.find((c) => String(c.customer_id) === customerId);
+        const acc = accounts.find((a) => String(a.account_id) === String(txn.account_id).trim());
+        const absAmount = Math.abs(parseFloat(txn.amount || 0));
+        const custIncomeVal = cust ? parseFloat(cust.monthly_income || 0) : 0;
+        const incomeRatio = custIncomeVal > 0 ? (absAmount / custIncomeVal).toFixed(2) : 'N/A';
+        const workingBal = acc ? parseFloat(acc.working_balance || 0) : 0;
+        const drainPct = workingBal > 0 ? ((absAmount / workingBal) * 100).toFixed(1) : 'N/A';
+
+        const derivedLines = [];
+        derivedLines.push(`- First-Time Payee Flag: YES (no earlier DEBIT for customer_id=${customerId} + counterparty='${counterparty}'). This is an observed/derived signal only — not proof of fraud.`);
+        if (incomeRatio !== 'N/A') {
+          derivedLines.push(`- Transfer Amount vs Declared Monthly Income Ratio: ${incomeRatio}x`);
+        } else {
+          derivedLines.push('- Transfer Amount vs Declared Monthly Income Ratio: Not available in supplied data.');
+        }
+        if (drainPct !== 'N/A') {
+          derivedLines.push(`- Working Balance Drain Ratio: ${drainPct}% of account working_balance`);
+        } else {
+          derivedLines.push('- Working Balance Drain Ratio: Not available in supplied data.');
+        }
+
+        const factualContext = `FACTUAL FIRST-TIME PAYEE TRANSFER CONTEXT:
+Transaction ID: ${txn.txn_id}
+Account ID: ${txn.account_id}
+Customer ID: ${txn.customer_id}
+Txn Date: ${txn.txn_date}
+Value Date: ${txn.value_date}
+Amount (absolute): ₹${absAmount.toLocaleString('en-IN')}
+Txn Type: ${txn.txn_type}
+Payee / Beneficiary Counterparty: ${txn.counterparty || 'Not available in supplied data'}
+Narrative: ${txn.narrative || 'Not available in supplied data'}
+Channel: ${txn.channel || 'Not available in supplied data'}
+Ground-Truth Flag (is_suspicious): ${txn.is_suspicious === 'Y' ? 'Y (FLAGGED SUSPICIOUS)' : 'N (NORMAL)'}
+
+CUSTOMER CONTEXT (Observed CSV Fields):
+Customer Name: ${cust ? cust.name_1 : 'Not available in supplied data'}
+KYC Status: ${cust ? cust.kyc_status : 'Not available in supplied data'}
+Employment Type: ${cust ? cust.employment_type : 'Not available in supplied data'}
+Declared Monthly Income: ${cust ? `₹${custIncomeVal.toLocaleString('en-IN')}` : 'Not available in supplied data'}
+Town/Country: ${cust ? cust.town_country : 'Not available in supplied data'}
+Nationality: ${cust ? cust.nationality : 'Not available in supplied data'}
+Residence: ${cust ? cust.residence : 'Not available in supplied data'}
+
+ACCOUNT CONTEXT (Observed CSV Fields):
+Account Title: ${acc ? acc.account_title : 'Not available in supplied data'}
+Product: ${acc ? acc.product : 'Not available in supplied data'}
+Currency: ${acc ? acc.currency : 'Not available in supplied data'}
+Working Balance: ${acc ? `₹${workingBal.toLocaleString('en-IN')}` : 'Not available in supplied data'}
+Posting Restriction: ${acc ? (acc.posting_restrict || 'None') : 'Not available in supplied data'}
+Opening Date: ${acc ? acc.opening_date : 'Not available in supplied data'}
+
+DERIVED INDICATORS (Factual Derivations — clearly labeled):
+${derivedLines.join('\n')}
+- Prior DEBIT count to this counterparty for this customer: 0
+
+UNAVAILABLE / ABSENT DATA IN SUPPLIED DATASET:
+- Payee bank name / SWIFT / BIC: Not available in supplied data.
+- Payee country / jurisdiction registry: Not available in supplied data.
+- Sanctions / watchlist screening results: Not available in supplied data.
+- Static payee risk score: Not available in supplied data.
+- Separate payee master account number (beyond counterparty string): Not available in supplied data.`;
+
+        const systemPrompt = `You are a first-time payee risk note drafting assistant for an internal banking operations and compliance platform.
+
+STRICT GROUNDING & COMPLIANCE RULES:
+1. Use ONLY the factual company evidence provided in the user context data.
+2. Do NOT invent facts, missing fields, or payee information.
+3. Do NOT invent sanctions results, watchlist matches, SWIFT/BIC details, beneficiary bank names, payee country, or payee risk scores.
+4. Do NOT claim fraud. Do NOT claim that a first-time payee is automatically suspicious.
+5. First-time status is an observed/derived ledger signal only — not proof of misconduct.
+6. Clearly distinguish raw observed CSV data from derived indicators.
+7. If required information is unavailable in the supplied data, explicitly state: 'Not available in supplied data.'
+8. Format ALL monetary amounts strictly in Indian Rupees (₹). Never use '$' or USD formatting.
+9. Do NOT make the final compliance decision. The final decision belongs strictly to the human compliance officer.
+
+Generate a structured First-Time Payee Risk Note with these exact numbered sections:
+1. Transfer Summary
+2. Payee / Counterparty Evidence
+3. Customer Context
+4. Account Context
+5. First-Time Assessment
+6. Relevant Derived Indicators
+7. Recommended Manual Checks
+8. Important Limitations`;
+        await respondWithGroundedAi(res, {
+          systemPrompt,
+          factualContext,
+          sourceDataVersion: 'v1.0.0-transactions.csv',
+        });
+      } catch (err) {
+        console.error('[Backend API] Server exception:', err);
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'SERVER_ERROR', message: err.message }));
+      }
+    });
+  } else if (req.method === 'POST' && req.url === '/api/ai/compliance-summary') {
+    let body = '';
+    req.on('data', (chunk) => {
+      body += chunk;
+    });
+
+    req.on('end', async () => {
+      try {
+        const payload = JSON.parse(body || '{}');
+
+        if (!hasAnyAiProviderConfigured()) {
+          res.writeHead(503, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              error: 'MISSING_API_KEY',
+              message: 'AI integration code is ready, but no LLM API key (GEMINI_API_KEY or GROQ_API_KEY) is configured.',
+              details: 'Please set GEMINI_API_KEY or GROQ_API_KEY in backend environment or .env file.',
+              isRealAi: false,
+            })
+          );
+          return;
+        }
+
+        // Calculate verified backend metrics
+        const totalTxns = transactions.length;
+        const flaggedTxns = transactions.filter((t) => t.is_suspicious === 'Y').length;
+        const normalTxns = transactions.filter((t) => t.is_suspicious !== 'Y').length;
+        const totalVolume = transactions.reduce((sum, t) => sum + Math.abs(parseFloat(t.amount) || 0), 0);
+
+        const totalCust = customers.length;
+        const pendingKyc = customers.filter((c) => c.kyc_status === 'PENDING').length;
+        const expiredKyc = customers.filter((c) => c.kyc_status === 'EXPIRED').length;
+        const completeKyc = customers.filter((c) => c.kyc_status === 'COMPLETE').length;
+
+        const totalLoans = loanApplications.length;
+        const approvedLoans = loanApplications.filter((l) =>
+          ['APPROVE', 'APPROVED'].includes(String(l.decision_label || '').toUpperCase())
+        ).length;
+        const rejectedLoans = loanApplications.filter((l) =>
+          ['REJECT', 'REJECTED'].includes(String(l.decision_label || '').toUpperCase())
+        ).length;
+        const loansReview = loanApplications.filter((l) =>
+          ['REFER', 'REFER_FOR_REVIEW'].includes(String(l.decision_label || '').toUpperCase())
+        ).length;
+
+        // Derive First-Time Payee Cases
+        const firstTimePayeeCases = transactions.filter((t) => {
+          if (t.txn_type !== 'DEBIT') return false;
+          const customerId = String(t.customer_id || '').trim();
+          const counterparty = String(t.counterparty || '').trim();
+          const priorDebits = transactions.filter((p) => {
+            if (p.txn_type !== 'DEBIT') return false;
+            if (String(p.customer_id).trim() !== customerId) return false;
+            if (String(p.counterparty || '').trim() !== counterparty) return false;
+            const dateCmp = String(p.txn_date || '').localeCompare(String(t.txn_date || ''));
+            if (dateCmp < 0) return true;
+            if (dateCmp > 0) return false;
+            return String(p.txn_id || '').localeCompare(String(t.txn_id || '')) < 0;
+          });
+          return priorDebits.length === 0;
+        });
+
+        const flaggedFirstTime = firstTimePayeeCases.filter((t) => t.is_suspicious === 'Y').length;
+        const normalFirstTime = firstTimePayeeCases.filter((t) => t.is_suspicious !== 'Y').length;
+
+        // Channel Breakdown
+        const channelsPresent = [...new Set(transactions.map((t) => t.channel).filter(Boolean))].sort();
+        const channelSummary = channelsPresent
+          .map((ch) => {
+            const rows = transactions.filter((t) => t.channel === ch);
+            const vol = rows.reduce((s, t) => s + Math.abs(parseFloat(t.amount) || 0), 0);
+            const flg = rows.filter((t) => t.is_suspicious === 'Y').length;
+            return `- ${ch}: ${rows.length} Txns | Volume: ₹${vol.toLocaleString('en-IN')} | Flagged: ${flg}`;
+          })
+          .join('\n');
+
+        const auditActivityCount = payload.totalRecordedActions || (payload.auditLog ? payload.auditLog.length : 0);
+        const escalatedCount = payload.escalatedCases || 0;
+
+        const factualContext = `FACTUAL COMPLIANCE & RISK METRICS (Verified Company Ledger):
+
+TRANSACTION METRICS:
+- Total Transactions: ${totalTxns}
+- Flagged / Suspicious Transactions (is_suspicious = Y): ${flaggedTxns}
+- Normal Transactions (is_suspicious = N): ${normalTxns}
+- Total Transaction Volume: ₹${totalVolume.toLocaleString('en-IN')}
+
+TRANSACTION CHANNEL ANALYSIS:
+${channelSummary || 'Not available in supplied data'}
+
+CUSTOMER & KYC STATUS:
+- Total Customers: ${totalCust}
+- Completed KYC: ${completeKyc}
+- Pending KYC: ${pendingKyc}
+- Expired KYC: ${expiredKyc}
+
+LOAN APPLICATION PORTFOLIO:
+- Total Loan Applications: ${totalLoans}
+- Approved Loans: ${approvedLoans}
+- Rejected Loans: ${rejectedLoans}
+- Loans Requiring Review (REFER_FOR_REVIEW): ${loansReview}
+
+FIRST-TIME PAYEE CASES (Derived Signal):
+- Total First-Time Payee Cases: ${firstTimePayeeCases.length}
+- Flagged First-Time Payee Cases: ${flaggedFirstTime}
+- Normal First-Time Payee Cases: ${normalFirstTime}
+- Note: First-time status is a derived indicator — not automatic proof of misconduct.
+
+COMPLIANCE OFFICER & AUDIT ACTIVITY:
+- Persisted Compliance Actions / Audit Events: ${auditActivityCount}
+- Escalated Cases Recorded: ${escalatedCount}
+
+DATA LIMITATIONS & UNKNOWN FIELDS:
+- Real-time sanctions / watchlist screening feeds: Not available in supplied data.
+- Physical identity document scan files: Not available in supplied data.
+- Third-party credit score bureau APIs: Not available in supplied data.`;
+
+        const systemPrompt = `You are an AI compliance management assistant for an internal banking operations platform.
+
+STRICT GROUNDING & COMPLIANCE RULES:
+1. Use ONLY the factual metrics and evidence provided in the user context data.
+2. Every number must come directly from the supplied backend evidence.
+3. Do NOT invent risk scores, statistics, customer records, or audit actions.
+4. Do NOT claim a transaction is fraudulent merely because it is flagged.
+5. First-time payee status is an observed/derived indicator, not proof of misconduct or automatic suspicion.
+6. Clearly distinguish verified facts from AI analytical interpretation.
+7. Format ALL monetary amounts strictly in Indian Rupees (₹). Never use '$' or USD formatting.
+8. If information is unavailable in the supplied context, explicitly state: 'Not available in supplied data.'
+9. Do NOT make the final compliance decision. The final decision belongs strictly to the human compliance officer.
+
+PROHIBITED UNSUPPORTED CONCLUSIONS (CRITICAL):
+10. Do NOT invent or assign an overall risk rating (e.g. "Low risk", "Moderate risk", "High risk", "elevated risk posture") unless an explicit calculated risk score or rating is present in the supplied backend evidence. If no overall risk score exists in the evidence, state exactly: "No overall risk rating is calculated from the supplied data."
+11. Do NOT describe pending or expired KYC as proof or indication of illicit activity, fraud, money laundering, or regulatory breach. Describe KYC counts factually — e.g. "23 customers have pending KYC and 17 have expired KYC. These cases require officer review because their KYC status is not currently complete." Use the actual counts from the supplied evidence.
+12. Do NOT claim that IB, RTGS, SWIFT, or any transaction channel is inherently high-risk merely because it has a high count of flagged transactions. Instead, report channel counts factually — e.g. "IB, RTGS and SWIFT have the highest counts of flagged transactions in the supplied data. Channel frequency alone does not establish that a channel is inherently high-risk."
+13. Do NOT claim fraud, illicit activity, regulatory non-compliance, sanctions exposure, or money laundering unless the supplied evidence explicitly supports such a statement. Flagged transactions, pending KYC, and first-time payee status are operational signals requiring review — not confirmed misconduct.
+14. In section 5 (Transaction Risk), use factual counts from the evidence — e.g. "49 of 650 transactions are flagged in the supplied data." Do not extrapolate beyond the supplied counts.
+
+OUTPUT FORMAT (CRITICAL — follow exactly):
+- Produce ONE concise compliance-management summary only. Do not generate a second copy, alternate version, recap, or duplicate of the summary.
+- The response MUST contain exactly 8 numbered sections — no more, no fewer.
+- Use these exact section numbers and titles (copy verbatim):
+  1. Overall Compliance Status
+  2. Key Risk Areas
+  3. Highest-Priority Items
+  4. KYC Concerns
+  5. Transaction Risk
+  6. Loan Review Workload
+  7. Recommended Officer Focus
+  8. Data Limitations
+- Start directly with "1. Overall Compliance Status". Do not add introductory text, preamble, or closing remarks (e.g. do not write "Here is the summary", "Here is another summary", or "In conclusion").
+- Do not add a section 9 or any content after section 8. Stop immediately after completing section 8.
+- Do not repeat, restate, or re-list the 8 sections anywhere in the response.
+
+Section content guidance:
+1. Overall Compliance Status — summarize verified metrics only; if no overall risk score exists in the evidence, include "No overall risk rating is calculated from the supplied data."
+2. Key Risk Areas — describe areas requiring officer attention based on supplied counts; do not assign Low/Moderate/High ratings.
+3. Highest-Priority Items — list items by supplied counts and audit activity; no unsupported misconduct claims.
+4. KYC Concerns — factual pending/expired counts and review need only; no illicit-activity language.
+5. Transaction Risk — factual flagged vs total transaction counts; no fraud or laundering claims from flags alone.
+6. Loan Review Workload — factual loan decision counts from the evidence.
+7. Recommended Officer Focus — practical review priorities grounded in supplied metrics only.
+8. Data Limitations — restate known gaps from the evidence (sanctions feeds, document scans, bureau APIs, etc.).`;
+
+        await respondWithGroundedAi(res, {
+          systemPrompt,
+          factualContext,
+          sourceDataVersion: 'v1.0.0-compliance-snapshot',
+        });
       } catch (err) {
         console.error('[Backend API] Server exception:', err);
         res.writeHead(500, { 'Content-Type': 'application/json' });

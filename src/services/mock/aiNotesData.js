@@ -33,12 +33,9 @@ RISK RATING: HIGH (Score: 72/100)
 
 RECOMMENDATION: Conditional Approval subject to personal guarantee of UBO Alexander Vance and minimum 1.3x DSCR covenant.`,
 
-  payeeRiskNote: `FIRST-TIME PAYEE RISK NOTE:
-Payee: Zephyr International Trade Co. (PAY-48201)
-Destination Bank: First Cayman National Bank (FCNBCYKY)
-
-RISK SUMMARY:
-- First-time beneficiary for customer ACC-99201482.
-- High risk score (84/100) driven by offshore banking hub and unverified ownership structure.
-- Watchlist check matched shell company typology indicators.`,
+  payeeRiskNote: `FIRST-TIME PAYEE RISK NOTE (showcase sample only):
+1. Transfer Summary — grounded ledger DEBIT to counterparty NEW.BEN.777
+2. Payee / Counterparty Evidence — counterparty string from transactions.csv
+3. First-Time Assessment — no earlier DEBIT for same customer_id + counterparty
+4. Limitations — bank name, SWIFT, country, watchlist, and risk score: Not available in supplied data.`,
 };

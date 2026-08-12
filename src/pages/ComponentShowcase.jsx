@@ -333,10 +333,10 @@ export function ComponentShowcase() {
           <div>
             <h4 className="text-xs font-bold text-[#6B7280] mb-2">Empty State</h4>
             <EmptyState
-              title="No High-Risk Payees Registered"
-              description="There are currently no payees marked under elevated risk observation."
-              actionText="Add Payee"
-              onAction={() => toast.info('Action', 'Clicked Add Payee')}
+              title="No First-Time Payee Cases"
+              description="There are currently no first-time DEBIT counterparty cases under review."
+              actionText="Refresh Ledger"
+              onAction={() => toast.info('Action', 'Clicked Refresh Ledger')}
             />
           </div>
           <div>
