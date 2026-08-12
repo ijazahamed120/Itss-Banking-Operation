@@ -2,6 +2,18 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { generateAIResponse, hasAnyAiProviderConfigured, sendAiError } from './server/aiProvider.js';
+import { connectMongo } from './server/db/connect.js';
+import {
+  buildSessionCookie,
+  clearSessionCookie,
+  findActiveUserByIdentifier,
+  createSessionForUser,
+  getSessionFromRequest,
+  removeSessionFromRequest,
+  buildSafeUserShape,
+  parseJsonBody,
+  verifyPassword,
+} from './server/auth.js';
 
 const PORT = process.env.PORT || 3001;
 
@@ -85,13 +97,95 @@ async function respondWithGroundedAi(res, { systemPrompt, factualContext, source
 
 const server = http.createServer(async (req, res) => {
   // CORS Headers
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  const origin = req.headers.origin;
+  if (origin) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+  } else {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+  }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
 
   if (req.method === 'OPTIONS') {
     res.writeHead(204);
     res.end();
+    return;
+  }
+
+  if (req.method === 'POST' && req.url === '/api/auth/login') {
+    try {
+      await connectMongo();
+      const body = await parseJsonBody(req);
+      const identifier = body.email || body.employeeId || body.identifier || '';
+      const password = String(body.password || '').trim();
+      const rememberMe = Boolean(body.rememberMe);
+
+      if (!identifier || !password) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'INVALID_CREDENTIALS', message: 'Invalid employee ID or password. Please try again.' }));
+        return;
+      }
+
+      const user = await findActiveUserByIdentifier(identifier);
+      const isValid = user && user.passwordHash && verifyPassword(password, user.passwordHash);
+      if (!isValid) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'INVALID_CREDENTIALS', message: 'Invalid employee ID or password. Please try again.' }));
+        return;
+      }
+
+      const { rawToken } = await createSessionForUser(user._id);
+      const safeUser = buildSafeUserShape(user);
+      const cookie = buildSessionCookie(rawToken, { rememberMe });
+
+      res.writeHead(200, {
+        'Content-Type': 'application/json',
+        'Set-Cookie': cookie,
+      });
+      res.end(JSON.stringify({ user: safeUser }));
+    } catch (err) {
+      console.error('[Backend API] /api/auth/login error:', err);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'SERVER_ERROR', message: 'Unable to authenticate at this time.' }));
+    }
+    return;
+  }
+
+  if (req.method === 'GET' && req.url === '/api/auth/session') {
+    try {
+      await connectMongo();
+      const sessionData = await getSessionFromRequest(req);
+      if (!sessionData || !sessionData.user) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ user: null }));
+        return;
+      }
+
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ user: buildSafeUserShape(sessionData.user) }));
+    } catch (err) {
+      console.error('[Backend API] /api/auth/session error:', err);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'SERVER_ERROR', message: 'Unable to verify session at this time.' }));
+    }
+    return;
+  }
+
+  if (req.method === 'POST' && req.url === '/api/auth/logout') {
+    try {
+      await connectMongo();
+      await removeSessionFromRequest(req);
+      res.writeHead(200, {
+        'Content-Type': 'application/json',
+        'Set-Cookie': clearSessionCookie(),
+      });
+      res.end(JSON.stringify({ success: true }));
+    } catch (err) {
+      console.error('[Backend API] /api/auth/logout error:', err);
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: 'SERVER_ERROR', message: 'Unable to sign out at this time.' }));
+    }
     return;
   }
 
